@@ -33,3 +33,16 @@ export const PriorityBadge: React.FC<{ priority: string | null }> = ({ priority 
     </span>
   );
 };
+
+/** Predicted probability that the complaint misses its service-level target. */
+export const RiskBadge: React.FC<{ risk?: number | null; method?: string | null }> = ({ risk, method }) => {
+  if (risk === null || risk === undefined) return <span className="text-xs text-slate-400">–</span>;
+  const pct = Math.round(risk * 100);
+  const style = risk >= 0.7 ? "bg-red-100 text-red-700" : risk >= 0.4 ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700";
+  return (
+    <span title={`Predicted risk of missing the deadline${method ? ` (${method})` : ""}`}
+      className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${style}`}>
+      SLA risk {pct}%
+    </span>
+  );
+};

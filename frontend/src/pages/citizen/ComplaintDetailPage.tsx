@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, ShieldAlert, Copy, Clock } from "lucide-react";
-import { getComplaint } from "../../services/complaints";
+import { MapPin, ShieldAlert, Copy, Clock, CheckCircle2, RotateCcw } from "lucide-react";
+import { getComplaint, closeComplaint, reopenComplaint } from "../../services/complaints";
+import { useAuth } from "../../context/AuthContext";
+import { AssignOfficerPanel } from "../../components/AssignOfficerPanel";
+import { useToast } from "../../context/ToastContext";
+import { apiErrorMessage } from "../../services/api";
 import type { ComplaintDetail } from "../../types";
 import { StatusBadge, PriorityBadge } from "../../components/StatusBadge";
 import { LoadingState } from "../../components/LoadingState";
@@ -12,10 +16,26 @@ import { formatDateTime } from "../../utils/format";
 export const ComplaintDetailPage: React.FC = () => {
   const { id } = useParams();
   const [detail, setDetail] = useState<ComplaintDetail | null>(null);
+  const [reopening, setReopening] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
+  const { showToast } = useToast();
 
-  useEffect(() => {
-    if (id) getComplaint(Number(id)).then(setDetail);
-  }, [id]);
+  const load = () => { if (id) getComplaint(Number(id)).then(setDetail); };
+  useEffect(() => { load(); }, [id]);
+
+  const confirmClose = async () => {
+    setBusy(true);
+    try { await closeComplaint(Number(id)); showToast("Thank you! Complaint closed.", "success"); load(); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
+  };
+  const submitReopen = async () => {
+    if (reason.trim().length < 5) { showToast("Please say briefly what is still wrong.", "error"); return; }
+    setBusy(true);
+    try { await reopenComplaint(Number(id), reason.trim()); showToast("Complaint reopened and sent back to the officer.", "success"); setReopening(false); setReason(""); load(); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
+  };
 
   if (!detail) return <LoadingState />;
   const { complaint, location, priorityAnalysis, assignment, duplicates, escalations, resolution, timeline, images } = detail;
@@ -33,6 +53,10 @@ export const ComplaintDetailPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
+          {!assignment && ["SUBMITTED", "AI_ANALYZED"].includes(complaint.status) && (user?.role === "ADMIN" || user?.role === "DEPARTMENT_HEAD") && (
+            <AssignOfficerPanel complaintId={complaint.id} onAssigned={load} />
+          )}
+
           <div className="card">
             <h2 className="font-semibold text-slate-800 mb-2">Description</h2>
             <p className="text-sm text-slate-600">{complaint.description}</p>
@@ -93,10 +117,38 @@ export const ComplaintDetailPage: React.FC = () => {
 
           {resolution && (
             <div className="card border-green-200 bg-green-50">
-              <h2 className="font-semibold text-green-800 mb-2">Resolution</h2>
+              <h2 className="font-semibold text-green-800 mb-2">
+                {complaint.status === "RESOLVED" || complaint.status === "CLOSED" ? "Resolution" : "Previous resolution (reopened: the officer is working on it again)"}
+              </h2>
               <p className="text-sm text-green-700">{resolution.description}</p>
               {resolution.evidence_url && <img src={resolution.evidence_url} className="w-40 h-40 object-cover rounded-lg mt-2" />}
               <p className="text-xs text-green-600 mt-1">{formatDateTime(resolution.created_at)}</p>
+            </div>
+          )}
+
+          {complaint.status === "RESOLVED" && user?.role === "CITIZEN" && user.id === complaint.citizen_id && (
+            <div className="card border-blue-200 bg-blue-50">
+              <h2 className="font-semibold text-slate-800 mb-1">Is the issue really fixed?</h2>
+              <p className="text-sm text-slate-600 mb-3">Please check the place and the officer's evidence, then confirm or reopen.</p>
+              {!reopening ? (
+                <div className="flex gap-3 flex-wrap">
+                  <button className="btn-primary" onClick={confirmClose} disabled={busy}>
+                    <CheckCircle2 className="w-4 h-4" /> Confirm &amp; Close
+                  </button>
+                  <button className="btn-secondary" onClick={() => setReopening(true)} disabled={busy}>
+                    <RotateCcw className="w-4 h-4" /> Not fixed: Reopen
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <textarea className="input min-h-[90px]" placeholder="What is still wrong? e.g. The pothole was filled but has sunk again."
+                    value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <div className="flex gap-3 mt-3">
+                    <button className="btn-primary" onClick={submitReopen} disabled={busy}><RotateCcw className="w-4 h-4" /> Send back to officer</button>
+                    <button className="btn-secondary" onClick={() => { setReopening(false); setReason(""); }} disabled={busy}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

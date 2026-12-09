@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ResolveComplaintRequest(BaseModel):
@@ -17,3 +17,7 @@ class ResolutionOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class ReopenComplaintRequest(BaseModel):
+    reason: str = Field(min_length=5, max_length=1000)

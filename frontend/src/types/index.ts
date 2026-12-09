@@ -26,6 +26,8 @@ export interface Complaint {
   safety_risk: boolean;
   priority: Priority | null;
   priority_score: number | null;
+  breach_risk?: number | null;
+  breach_risk_method?: string | null;
   status: ComplaintStatus;
   department_id: number | null;
   created_at: string;

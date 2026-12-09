@@ -44,6 +44,8 @@ class Complaint(Base):
     safety_risk: Mapped[bool] = mapped_column(Boolean, default=False)
     priority: Mapped[Priority | None] = mapped_column(SAEnum(Priority), nullable=True)
     priority_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    breach_risk: Mapped[float | None] = mapped_column(Float, nullable=True)
+    breach_risk_method: Mapped[str | None] = mapped_column(String(40), nullable=True)
     status: Mapped[ComplaintStatus] = mapped_column(SAEnum(ComplaintStatus), default=ComplaintStatus.SUBMITTED)
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
     ward_id: Mapped[int | None] = mapped_column(ForeignKey("wards.id"), nullable=True)

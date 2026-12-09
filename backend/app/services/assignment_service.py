@@ -84,3 +84,69 @@ def assign_complaint(db: Session, complaint: Complaint) -> ComplaintAssignment |
     db.commit()
     db.refresh(assignment)
     return assignment
+
+
+RESOLUTION_HOURS_KEY = {
+    "CRITICAL": "CRITICAL_RESOLUTION_HOURS", "HIGH": "HIGH_RESOLUTION_HOURS",
+    "MEDIUM": "MEDIUM_RESOLUTION_HOURS", "LOW": "LOW_RESOLUTION_HOURS",
+}
+WAITING_STATES = ("SUBMITTED", "AI_ANALYZED")
+
+
+def open_load(db: Session, officer_id: int) -> int:
+    return (
+        db.query(ComplaintAssignment)
+        .filter(ComplaintAssignment.assigned_to == officer_id,
+                ComplaintAssignment.assignment_status.in_(
+                    [AssignmentStatus.ASSIGNED, AssignmentStatus.ACKNOWLEDGED, AssignmentStatus.IN_PROGRESS]))
+        .count()
+    )
+
+
+def has_active_assignment(db: Session, complaint_id: int) -> bool:
+    return (
+        db.query(ComplaintAssignment)
+        .filter(ComplaintAssignment.complaint_id == complaint_id,
+                ComplaintAssignment.assignment_status != AssignmentStatus.RESOLVED)
+        .first() is not None
+    )
+
+
+def assign_to_officer(db: Session, complaint: Complaint, officer: User) -> ComplaintAssignment:
+    """Assign to a chosen officer with both deadlines set; the complaint moves to the officer's department."""
+    from app.models.complaint import ComplaintStatus
+    now = datetime.utcnow()
+    priority = getattr(complaint.priority, "value", complaint.priority) or "MEDIUM"
+    assignment = ComplaintAssignment(
+        complaint_id=complaint.id, assigned_to=officer.id, assigned_at=now,
+        assignment_status=AssignmentStatus.ASSIGNED,
+        acknowledgement_deadline=now + timedelta(hours=get_setting_float(db, "ACKNOWLEDGEMENT_DEADLINE_HOURS")),
+        resolution_deadline=now + timedelta(hours=get_setting_float(db, RESOLUTION_HOURS_KEY.get(priority, "MEDIUM_RESOLUTION_HOURS"))),
+    )
+    db.add(assignment)
+    complaint.department_id = officer.department_id
+    complaint.status = ComplaintStatus.ASSIGNED
+    db.commit()
+    db.refresh(assignment)
+    return assignment
+
+
+def assign_waiting(db: Session, department_id: int | None = None) -> int:
+    """Give complaints that are waiting for an officer to the least-loaded officer of their department."""
+    from app.services.audit_service import log_event
+    from app.services.notification_service import notify
+    q = db.query(Complaint).filter(Complaint.status.in_(WAITING_STATES), Complaint.department_id.isnot(None))
+    if department_id is not None:
+        q = q.filter(Complaint.department_id == department_id)
+    n = 0
+    for c in q.order_by(Complaint.created_at).all():
+        if has_active_assignment(db, c.id):
+            continue
+        officer = _pick_officer(db, c.department_id)
+        if not officer:
+            continue
+        assign_to_officer(db, c, officer)
+        log_event(db, c.id, "DEPARTMENT_ASSIGNED", f"Waiting complaint assigned automatically to {officer.name} once an officer was available.", add_status_history=True)
+        notify(db, officer.id, "ASSIGNMENT", "New complaint assigned to you", f"Complaint #{c.id} ({c.title}) has been assigned to you.", complaint_id=c.id)
+        n += 1
+    return n

@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { CheckCircle2, PlayCircle, Send } from "lucide-react";
 import { getComplaint, acknowledgeComplaint, changeStatus, resolveComplaint, uploadImage } from "../../services/complaints";
 import type { ComplaintDetail } from "../../types";
-import { StatusBadge, PriorityBadge } from "../../components/StatusBadge";
+import { StatusBadge, PriorityBadge, RiskBadge } from "../../components/StatusBadge";
 import { LoadingState } from "../../components/LoadingState";
 import { Timeline } from "../../components/Timeline";
 import { useToast } from "../../context/ToastContext";
@@ -63,6 +63,7 @@ export const OfficerComplaintDetailPage: React.FC = () => {
         <h1 className="text-xl font-semibold text-slate-800">#{complaint.id} {complaint.title}</h1>
         <StatusBadge status={complaint.status} />
         <PriorityBadge priority={complaint.priority} />
+        <RiskBadge risk={complaint.breach_risk} method={complaint.breach_risk_method} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

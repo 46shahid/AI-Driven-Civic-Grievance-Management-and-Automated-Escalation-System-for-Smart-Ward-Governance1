@@ -50,7 +50,7 @@ export const AdminComplaintsPage: React.FC = () => {
                 <td className="py-3 px-4 font-medium">{c.title}</td>
                 <td className="py-3 px-4">{c.category}</td>
                 <td className="py-3 px-4"><PriorityBadge priority={c.priority} /></td>
-                <td className="py-3 px-4"><StatusBadge status={c.status} /></td>
+                <td className="py-3 px-4"><StatusBadge status={c.status} />{["SUBMITTED", "AI_ANALYZED"].includes(c.status) && <span className="ml-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-800">Needs officer</span>}</td>
               </tr>
             ))}
           </tbody>

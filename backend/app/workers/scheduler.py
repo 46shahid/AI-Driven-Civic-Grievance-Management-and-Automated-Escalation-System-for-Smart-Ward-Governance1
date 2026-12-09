@@ -196,8 +196,24 @@ def run_escalation_check() -> None:
         ensure_default_settings(db)
         ack_count = check_acknowledgement_deadlines(db)
         res_count = check_resolution_deadlines(db)
+        from app.services.assignment_service import assign_waiting
+        waiting = assign_waiting(db)
+        if waiting:
+            logger.info(f"[scheduler] Assigned {waiting} complaint(s) that were waiting for an officer.")
         if ack_count or res_count:
             logger.info(f"[scheduler] Escalated {ack_count} unacknowledged, {res_count} unresolved complaints.")
+    finally:
+        db.close()
+
+
+def run_risk_retrain() -> None:
+    """Relearn the SLA-breach risk model from the latest history."""
+    from app.services.sla_risk_service import train
+    db = SessionLocal()
+    try:
+        train(db)
+    except Exception as exc:  # never kill the scheduler
+        logger.warning(f"[scheduler] SLA risk retrain failed: {exc}")
     finally:
         db.close()
 
@@ -211,6 +227,7 @@ def start_scheduler(interval_minutes: float) -> BackgroundScheduler:
         return _scheduler
     _scheduler = BackgroundScheduler()
     _scheduler.add_job(run_escalation_check, "interval", minutes=interval_minutes, id="escalation_check", replace_existing=True)
+    _scheduler.add_job(run_risk_retrain, "interval", hours=6, id="sla_risk_retrain", replace_existing=True)
     _scheduler.start()
     logger.info(f"[scheduler] Started escalation scheduler, interval={interval_minutes} minute(s).")
     return _scheduler

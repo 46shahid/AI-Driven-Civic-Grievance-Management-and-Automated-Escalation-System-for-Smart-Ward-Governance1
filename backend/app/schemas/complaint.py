@@ -37,6 +37,8 @@ class ComplaintOut(BaseModel):
     safety_risk: bool
     priority: Priority | None
     priority_score: float | None
+    breach_risk: float | None = None
+    breach_risk_method: str | None = None
     status: ComplaintStatus
     department_id: int | None
     ward_id: int | None = None

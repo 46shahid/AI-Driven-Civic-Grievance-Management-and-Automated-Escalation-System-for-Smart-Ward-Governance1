@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { listComplaints } from "../../services/complaints";
 import type { Complaint } from "../../types";
-import { StatusBadge, PriorityBadge } from "../../components/StatusBadge";
+import { StatusBadge, PriorityBadge, RiskBadge } from "../../components/StatusBadge";
 import { LoadingState } from "../../components/LoadingState";
 import { EmptyState } from "../../components/EmptyState";
 
@@ -20,7 +20,7 @@ export const HeadComplaintsPage: React.FC = () => {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-slate-500 border-b border-slate-100">
-                <th className="py-3 px-4">ID</th><th className="py-3 px-4">Title</th><th className="py-3 px-4">Priority</th><th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">ID</th><th className="py-3 px-4">Title</th><th className="py-3 px-4">Priority</th><th className="py-3 px-4">SLA risk</th><th className="py-3 px-4">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -29,7 +29,8 @@ export const HeadComplaintsPage: React.FC = () => {
                   <td className="py-3 px-4 text-slate-400">#{c.id}</td>
                   <td className="py-3 px-4 font-medium text-slate-700">{c.title}</td>
                   <td className="py-3 px-4"><PriorityBadge priority={c.priority} /></td>
-                  <td className="py-3 px-4"><StatusBadge status={c.status} /></td>
+                  <td className="py-3 px-4"><RiskBadge risk={c.breach_risk} method={c.breach_risk_method} /></td>
+                  <td className="py-3 px-4"><StatusBadge status={c.status} />{["SUBMITTED", "AI_ANALYZED"].includes(c.status) && <span className="ml-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-800">Needs officer</span>}</td>
                 </tr>
               ))}
             </tbody>

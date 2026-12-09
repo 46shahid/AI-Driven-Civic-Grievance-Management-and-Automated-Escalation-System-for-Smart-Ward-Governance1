@@ -54,6 +54,11 @@ def _add_missing_columns():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE complaints ADD COLUMN ward_id INTEGER REFERENCES wards(id)"))
             logger.info("Added complaints.ward_id column.")
+        for name, ddl in (("breach_risk", "FLOAT"), ("breach_risk_method", "VARCHAR(40)")):
+            if name not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE complaints ADD COLUMN {name} {ddl}"))
+                logger.info("Added complaints.%s column.", name)
     except Exception as exc:  # never block startup
         logger.warning("Column migration skipped: %s", exc)
 
@@ -85,6 +90,13 @@ def on_startup():
     db = SessionLocal()
     try:
         ensure_default_settings(db)
+        try:
+            from app.services.sla_risk_service import train
+            from app.services.sla_risk_service import rescore_open
+            train(db)  # learn the SLA-breach risk model from existing history
+            rescore_open(db, only_missing=True)
+        except Exception as exc:
+            logger.warning("SLA risk model not trained at startup: %s", exc)
     finally:
         db.close()
     start_scheduler(settings.SCHEDULER_INTERVAL_MINUTES)

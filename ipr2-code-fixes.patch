@@ -1,0 +1,559 @@
+From 5b347bd20ed01e7e8aca7d9ff3022c55af13bc55 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 18:46:32 +0530
+Subject: [PATCH] Send real image to Gemini, add Ward model and ward analytics,
+ run tests from repo root
+
+- ai_service: load uploaded image bytes and send them as inline image data to the
+  Gemini vision model (previously only the URL text was sent); label demo mode as
+  keyword rules; default model gemini-3.5-flash (1.5 models are retired)
+- Ward model, nearest-ward mapping on complaint creation, /api/analytics/wards,
+  9 demo wards in seed.py, startup migration adding complaints.ward_id
+- pytest.ini at repo root; 5 new tests (ward mapping, image loading, path
+  traversal, image sent in Gemini request). 23/23 tests pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01ETZTETCsL1itgqiRHFrUAA
+---
+ backend/.env.example                 |   2 +-
+ backend/app/api/analytics.py         |   7 ++
+ backend/app/api/complaints.py        |   7 ++
+ backend/app/core/config.py           |   2 +-
+ backend/app/main.py                  |  16 ++++
+ backend/app/models/__init__.py       |   3 +-
+ backend/app/models/complaint.py      |   2 +
+ backend/app/models/ward.py           |  30 ++++++++
+ backend/app/schemas/complaint.py     |   1 +
+ backend/app/services/ai_service.py   |  59 +++++++++++++--
+ backend/app/services/ward_service.py |  63 ++++++++++++++++
+ backend/seed.py                      |  20 +++++
+ pytest.ini                           |   3 +
+ tests/backend/test_ward_and_image.py | 105 +++++++++++++++++++++++++++
+ 14 files changed, 311 insertions(+), 9 deletions(-)
+ create mode 100644 backend/app/models/ward.py
+ create mode 100644 backend/app/services/ward_service.py
+ create mode 100644 pytest.ini
+ create mode 100644 tests/backend/test_ward_and_image.py
+
+diff --git a/backend/.env.example b/backend/.env.example
+index 0e41a3d..7f4dc7b 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -12,7 +12,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=1440
+ # ---------- AI ----------
+ AI_MODE=demo
+ GEMINI_API_KEY=
+-GEMINI_MODEL=gemini-1.5-flash
++GEMINI_MODEL=gemini-3.5-flash
+ 
+ # ---------- Storage ----------
+ STORAGE_PROVIDER=local
+diff --git a/backend/app/api/analytics.py b/backend/app/api/analytics.py
+index f79e7ef..8b9dce1 100644
+--- a/backend/app/api/analytics.py
++++ b/backend/app/api/analytics.py
+@@ -70,3 +70,10 @@ def escalation_analytics(db: Session = Depends(get_db), current_user: User = Dep
+     total = query.count()
+     open_count = query.filter(Escalation.status == "OPEN").count()
+     return ApiResponse(data={"totalEscalations": total, "openEscalations": open_count})
++
++
++@router.get("/wards")
++def ward_analytics(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
++    """Complaint load per ward: total, open, resolved and escalated."""
++    from app.services.ward_service import ward_summary
++    return ApiResponse(data=ward_summary(db))
+diff --git a/backend/app/api/complaints.py b/backend/app/api/complaints.py
+index 3100df1..b048a0c 100644
+--- a/backend/app/api/complaints.py
++++ b/backend/app/api/complaints.py
+@@ -83,6 +83,13 @@ def create_complaint(
+     loc = Location(complaint_id=complaint.id, latitude=payload.location.latitude, longitude=payload.location.longitude, address=payload.location.address)
+     db.add(loc)
+ 
++    # Ward mapping (smart ward governance): nearest ward centroid to the GPS point
++    from app.services.ward_service import find_ward
++    ward = find_ward(db, payload.location.latitude, payload.location.longitude)
++    if ward:
++        complaint.ward_id = ward.id
++        log_event(db, complaint.id, "WARD_ASSIGNED", f"Mapped to Ward {ward.ward_number} ({ward.name}).")
++
+     if payload.image_url:
+         from app.models.complaint_image import ComplaintImage
+         db.add(ComplaintImage(complaint_id=complaint.id, storage_url=payload.image_url, file_name="upload", mime_type="image/jpeg"))
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 31da1ec..d9ac9da 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -24,7 +24,7 @@ class Settings(BaseSettings):
+     # AI
+     AI_MODE: str = "demo"  # demo | live
+     GEMINI_API_KEY: str = ""
+-    GEMINI_MODEL: str = "gemini-1.5-flash"
++    GEMINI_MODEL: str = "gemini-3.5-flash"  # set GEMINI_MODEL in .env to switch models
+ 
+     # Storage
+     STORAGE_PROVIDER: str = "local"  # local | supabase
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 1e467cb..789ad2c 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -44,6 +44,22 @@ register_error_handlers(app)
+ # Ensure tables exist (for SQLite/demo use; use Alembic migrations for PostgreSQL production)
+ Base.metadata.create_all(bind=engine)
+ 
++
++def _add_missing_columns():
++    """Light migration for existing SQLite/PostgreSQL databases: add complaints.ward_id if absent."""
++    from sqlalchemy import inspect, text
++    try:
++        cols = {c["name"] for c in inspect(engine).get_columns("complaints")}
++        if "ward_id" not in cols:
++            with engine.begin() as conn:
++                conn.execute(text("ALTER TABLE complaints ADD COLUMN ward_id INTEGER REFERENCES wards(id)"))
++            logger.info("Added complaints.ward_id column.")
++    except Exception as exc:  # never block startup
++        logger.warning("Column migration skipped: %s", exc)
++
++
++_add_missing_columns()
++
+ # Serve locally-stored uploaded images
+ uploads_dir = Path(__file__).resolve().parents[2] / "uploads"
+ uploads_dir.mkdir(parents=True, exist_ok=True)
+diff --git a/backend/app/models/__init__.py b/backend/app/models/__init__.py
+index 637b9e0..69bf9c3 100644
+--- a/backend/app/models/__init__.py
++++ b/backend/app/models/__init__.py
+@@ -13,10 +13,11 @@ from app.models.notification import Notification
+ from app.models.resolution import Resolution
+ from app.models.system_setting import SystemSetting
+ from app.models.audit_log import AuditLog
++from app.models.ward import Ward
+ 
+ __all__ = [
+     "User", "UserRole", "Department", "Complaint", "ComplaintStatus", "Severity", "Priority",
+     "ComplaintImage", "ComplaintAnalysis", "ComplaintLocation", "ComplaintDuplicate",
+     "PriorityAnalysis", "ComplaintAssignment", "AssignmentStatus", "StatusHistory",
+-    "Escalation", "EscalationStatus", "Notification", "Resolution", "SystemSetting", "AuditLog",
++    "Escalation", "EscalationStatus", "Notification", "Resolution", "SystemSetting", "AuditLog", "Ward",
+ ]
+diff --git a/backend/app/models/complaint.py b/backend/app/models/complaint.py
+index 1e1e51b..bdceb6a 100644
+--- a/backend/app/models/complaint.py
++++ b/backend/app/models/complaint.py
+@@ -46,12 +46,14 @@ class Complaint(Base):
+     priority_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+     status: Mapped[ComplaintStatus] = mapped_column(SAEnum(ComplaintStatus), default=ComplaintStatus.SUBMITTED)
+     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
++    ward_id: Mapped[int | None] = mapped_column(ForeignKey("wards.id"), nullable=True)
+     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+ 
+     citizen: Mapped["User"] = relationship("User", foreign_keys=[citizen_id])
+     department: Mapped["Department"] = relationship("Department", foreign_keys=[department_id])
++    ward: Mapped["Ward"] = relationship("Ward", foreign_keys=[ward_id])
+     images: Mapped[list["ComplaintImage"]] = relationship("ComplaintImage", back_populates="complaint", cascade="all, delete-orphan")
+     analysis: Mapped[list["ComplaintAnalysis"]] = relationship("ComplaintAnalysis", back_populates="complaint", cascade="all, delete-orphan")
+     location: Mapped["ComplaintLocation"] = relationship("ComplaintLocation", back_populates="complaint", uselist=False, cascade="all, delete-orphan")
+diff --git a/backend/app/models/ward.py b/backend/app/models/ward.py
+new file mode 100644
+index 0000000..9ba462d
+--- /dev/null
++++ b/backend/app/models/ward.py
+@@ -0,0 +1,30 @@
++"""
++Ward model (smart ward governance).
++
++A ward is the smallest administrative unit of an Indian urban local body.
++Each complaint is mapped to a ward from its GPS location so that SLA
++performance, escalations and complaint load can be reported ward by ward.
++
++For simplicity each ward is stored as a centroid plus an approximate radius;
++complaints are assigned to the nearest ward centroid. A polygon boundary
++(GeoJSON) can be stored in `boundary_geojson` for future point-in-polygon use.
++"""
++from datetime import datetime
++from sqlalchemy import String, Integer, Float, DateTime, Text
++from sqlalchemy.orm import Mapped, mapped_column
++
++from app.core.database import Base
++
++
++class Ward(Base):
++    __tablename__ = "wards"
++
++    id: Mapped[int] = mapped_column(primary_key=True)
++    ward_number: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
++    name: Mapped[str] = mapped_column(String(120), nullable=False)
++    zone: Mapped[str | None] = mapped_column(String(120), nullable=True)
++    center_latitude: Mapped[float] = mapped_column(Float, nullable=False)
++    center_longitude: Mapped[float] = mapped_column(Float, nullable=False)
++    radius_meters: Mapped[float] = mapped_column(Float, default=2000)
++    boundary_geojson: Mapped[str | None] = mapped_column(Text, nullable=True)
++    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+diff --git a/backend/app/schemas/complaint.py b/backend/app/schemas/complaint.py
+index e6bbd91..6f3cfb2 100644
+--- a/backend/app/schemas/complaint.py
++++ b/backend/app/schemas/complaint.py
+@@ -39,6 +39,7 @@ class ComplaintOut(BaseModel):
+     priority_score: float | None
+     status: ComplaintStatus
+     department_id: int | None
++    ward_id: int | None = None
+     created_at: datetime
+     updated_at: datetime
+     resolved_at: datetime | None
+diff --git a/backend/app/services/ai_service.py b/backend/app/services/ai_service.py
+index 018b8c4..ac9f3c7 100644
+--- a/backend/app/services/ai_service.py
++++ b/backend/app/services/ai_service.py
+@@ -12,10 +12,13 @@ Both implement the same interface: analyze_image() and generate_complaint().
+ """
+ from __future__ import annotations
+ 
++import base64
+ import json
++import mimetypes
+ import re
+ from abc import ABC, abstractmethod
+-from typing import Optional
++from pathlib import Path
++from typing import Optional, Tuple
+ 
+ import httpx
+ 
+@@ -23,6 +26,40 @@ from app.core.config import get_settings
+ 
+ settings = get_settings()
+ 
++MAX_IMAGE_BYTES = 8 * 1024 * 1024  # same limit as the upload endpoint
++
++
++def load_image_bytes(image_url: Optional[str]) -> Optional[Tuple[bytes, str]]:
++    """Return (bytes, mime_type) for an uploaded image, or None if it cannot be read.
++
++    Supports images stored locally by storage_service ("/uploads/<file>") and
++    public http(s) URLs (e.g. Supabase Storage). Never raises.
++    """
++    if not image_url:
++        return None
++    try:
++        if image_url.startswith("/uploads/"):
++            uploads_dir = (Path(__file__).resolve().parents[3] / "uploads").resolve()
++            path = (uploads_dir / image_url[len("/uploads/"):]).resolve()
++            if uploads_dir not in path.parents or not path.is_file():
++                return None
++            data = path.read_bytes()
++        elif image_url.startswith(("http://", "https://")):
++            with httpx.Client(timeout=15, follow_redirects=True) as client:
++                resp = client.get(image_url)
++                resp.raise_for_status()
++                data = resp.content
++        else:
++            return None
++        if not data or len(data) > MAX_IMAGE_BYTES:
++            return None
++        mime = mimetypes.guess_type(image_url)[0] or "image/jpeg"
++        if not mime.startswith("image/"):
++            return None
++        return data, mime
++    except Exception:
++        return None
++
+ CATEGORY_KEYWORDS = {
+     "Pothole": ["pothole", "hole", "crater"],
+     "Road Damage": ["road", "crack", "asphalt", "pavement damage"],
+@@ -97,7 +134,8 @@ class DemoAIService(AIService):
+             "severity": severity,
+             "safetyRisk": safety_risk,
+             "description": f"{category} detected from the uploaded image and description.",
+-            "confidence": confidence,
++            "confidence": confidence,  # heuristic score of the rule-based baseline, not a model probability
++            "method": "keyword-rules",
+             "provider": self.provider_name,
+         }
+ 
+@@ -151,6 +189,11 @@ class GeminiAIService(AIService):
+         if not self.api_key:
+             return None
+         parts = [{"text": prompt}]
++        image = load_image_bytes(image_url)
++        if image:
++            data, mime = image
++            # Send the actual pixels to the multimodal model (inline image part)
++            parts.append({"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode("ascii")}})
+         try:
+             with httpx.Client(timeout=20) as client:
+                 payload = {"contents": [{"parts": parts}]}
+@@ -174,17 +217,21 @@ class GeminiAIService(AIService):
+             return None
+ 
+     def analyze_image(self, image_url: str, description: Optional[str] = None) -> dict:
++        categories = ", ".join(list(CATEGORY_KEYWORDS) + ["General Civic Issue"])
+         prompt = (
+-            "You are a civic issue detection assistant. Analyze the described civic issue "
+-            f"image located at {image_url} with citizen note: '{description or ''}'. "
++            "You are a civic issue detection assistant for a municipal ward office. "
++            "Look at the attached photograph of a civic problem and the citizen's note: "
++            f"'{description or ''}'. Choose the category from: {categories}. "
++            "Judge severity from what is visible (size, spread, risk to people or vehicles). "
+             'Respond ONLY with JSON: {"category":"...","severity":"LOW|MEDIUM|HIGH|CRITICAL",'
+-            '"safetyRisk":true|false,"description":"...","confidence":0.0}'
++            '"safetyRisk":true|false,"description":"one sentence describing what is visible","confidence":0.0}'
+         )
+-        raw = self._call(prompt)
++        raw = self._call(prompt, image_url)
+         parsed = self._extract_json(raw) if raw else None
+         if not parsed:
+             return self.fallback.analyze_image(image_url, description)
+         parsed.setdefault("provider", self.provider_name)
++        parsed["imageSent"] = load_image_bytes(image_url) is not None
+         return parsed
+ 
+     def generate_complaint(
+diff --git a/backend/app/services/ward_service.py b/backend/app/services/ward_service.py
+new file mode 100644
+index 0000000..b568206
+--- /dev/null
++++ b/backend/app/services/ward_service.py
+@@ -0,0 +1,63 @@
++"""
++Ward assignment service.
++
++Maps a complaint's GPS coordinates to the nearest ward centroid
++(haversine distance). Returns None when no wards are configured, so the
++rest of the pipeline keeps working on a fresh installation.
++"""
++from __future__ import annotations
++
++import math
++from typing import Optional
++
++from sqlalchemy import func
++from sqlalchemy.orm import Session
++
++from app.models.ward import Ward
++
++EARTH_RADIUS_M = 6_371_000
++
++
++def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
++    p1, p2 = math.radians(lat1), math.radians(lat2)
++    dp = math.radians(lat2 - lat1)
++    dl = math.radians(lon2 - lon1)
++    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
++    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
++
++
++def find_ward(db: Session, latitude: float, longitude: float) -> Optional[Ward]:
++    """Nearest ward by centroid distance, or None if no wards exist."""
++    wards = db.query(Ward).all()
++    if not wards:
++        return None
++    return min(wards, key=lambda w: haversine_m(latitude, longitude, w.center_latitude, w.center_longitude))
++
++
++def ward_summary(db: Session) -> list[dict]:
++    """Complaint load per ward: total, open, resolved and escalated counts."""
++    from app.models.complaint import Complaint, ComplaintStatus
++
++    open_states = [
++        ComplaintStatus.SUBMITTED, ComplaintStatus.AI_ANALYZED, ComplaintStatus.ASSIGNED,
++        ComplaintStatus.ACKNOWLEDGED, ComplaintStatus.IN_PROGRESS, ComplaintStatus.ESCALATED,
++    ]
++    rows = []
++    for ward in db.query(Ward).order_by(Ward.ward_number).all():
++        base = db.query(func.count(Complaint.id)).filter(Complaint.ward_id == ward.id)
++        rows.append({
++            "wardId": ward.id,
++            "wardNumber": ward.ward_number,
++            "name": ward.name,
++            "zone": ward.zone,
++            "total": base.scalar() or 0,
++            "open": base.filter(Complaint.status.in_(open_states)).scalar() or 0,
++            "resolved": db.query(func.count(Complaint.id)).filter(
++                Complaint.ward_id == ward.id,
++                Complaint.status.in_([ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED]),
++            ).scalar() or 0,
++            "escalated": db.query(func.count(Complaint.id)).filter(
++                Complaint.ward_id == ward.id, Complaint.status == ComplaintStatus.ESCALATED
++            ).scalar() or 0,
++        })
++    return rows
+diff --git a/backend/seed.py b/backend/seed.py
+index 2bd0e4d..a88b796 100644
+--- a/backend/seed.py
++++ b/backend/seed.py
+@@ -27,6 +27,8 @@ from app.models.escalation import Escalation, EscalationStatus
+ from app.models.resolution import Resolution
+ from app.models.status_history import StatusHistory
+ from app.models.notification import Notification
++from app.models.ward import Ward
++from app.services.ward_service import find_ward
+ from app.services.settings_service import ensure_default_settings
+ from app.services.priority_service import calculate_priority
+ from app.services.assignment_service import CATEGORY_TO_DEPARTMENT, DEFAULT_DEPARTMENT
+@@ -70,6 +72,16 @@ SAMPLE_COMPLAINTS = [
+ ]
+ 
+ 
++# Demo wards: a 3 x 3 grid of ward centroids around the base point (illustrative, not official boundaries)
++DEMO_WARDS = [
++    (1, "Ward 1 - North West", "North Zone", 0.02, -0.02), (2, "Ward 2 - North", "North Zone", 0.02, 0.0),
++    (3, "Ward 3 - North East", "North Zone", 0.02, 0.02), (4, "Ward 4 - West", "Central Zone", 0.0, -0.02),
++    (5, "Ward 5 - Central", "Central Zone", 0.0, 0.0), (6, "Ward 6 - East", "Central Zone", 0.0, 0.02),
++    (7, "Ward 7 - South West", "South Zone", -0.02, -0.02), (8, "Ward 8 - South", "South Zone", -0.02, 0.0),
++    (9, "Ward 9 - South East", "South Zone", -0.02, 0.02),
++]
++
++
+ def jittered_location(i: int):
+     return BASE_LAT + random.uniform(-0.03, 0.03), BASE_LON + random.uniform(-0.03, 0.03)
+ 
+@@ -86,6 +98,11 @@ def run():
+             db.commit()
+         depts = {d.name: d for d in db.query(Department).all()}
+ 
++        if db.query(Ward).count() == 0:
++            for num, name, zone, dlat, dlon in DEMO_WARDS:
++                db.add(Ward(ward_number=num, name=name, zone=zone, center_latitude=BASE_LAT + dlat, center_longitude=BASE_LON + dlon, radius_meters=1600))
++            db.commit()
++
+         if db.query(User).filter(User.role == UserRole.ADMIN).count() == 0:
+             admin = User(name="System Admin", email="admin@civicai.demo", password_hash=hash_password(DEMO_PASSWORD), role=UserRole.ADMIN, is_active=True)
+             db.add(admin)
+@@ -145,6 +162,9 @@ def run():
+ 
+             lat, lon = jittered_location(idx)
+             db.add(ComplaintLocation(complaint_id=complaint.id, latitude=lat, longitude=lon, address=f"Sector {idx + 1}, Demo City"))
++            ward = find_ward(db, lat, lon)
++            if ward:
++                complaint.ward_id = ward.id
+             db.add(ComplaintAnalysis(complaint_id=complaint.id, category=sample["category"], severity=sample["severity"].value, safety_risk=sample["safety_risk"], confidence=0.85, ai_provider="demo", raw_result=None))
+             db.add(StatusHistory(complaint_id=complaint.id, status="COMPLAINT_CREATED", description="Citizen submitted a new complaint.", created_at=created_at))
+             db.commit()
+diff --git a/pytest.ini b/pytest.ini
+new file mode 100644
+index 0000000..891a528
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,3 @@
++[pytest]
++testpaths = tests/backend
++pythonpath = tests/backend
+diff --git a/tests/backend/test_ward_and_image.py b/tests/backend/test_ward_and_image.py
+new file mode 100644
+index 0000000..4f120e9
+--- /dev/null
++++ b/tests/backend/test_ward_and_image.py
+@@ -0,0 +1,105 @@
++"""Tests for ward mapping and for loading the uploaded image sent to the vision model."""
++from pathlib import Path
++
++from helpers import register_and_login
++from app.core.database import SessionLocal
++from app.models.ward import Ward
++from app.models.complaint import Complaint
++from app.services.ward_service import find_ward, haversine_m
++from app.services.ai_service import load_image_bytes
++
++
++def test_haversine_known_distance():
++    # 0.01 degree of latitude is about 1.11 km
++    d = haversine_m(17.0, 78.0, 17.01, 78.0)
++    assert 1100 < d < 1125
++
++
++def test_complaint_is_mapped_to_nearest_ward(client):
++    db = SessionLocal()
++    try:
++        if not db.query(Ward).filter(Ward.ward_number == 901).first():
++            db.add(Ward(ward_number=901, name="Test Ward North", center_latitude=17.40, center_longitude=78.48))
++            db.add(Ward(ward_number=902, name="Test Ward South", center_latitude=17.30, center_longitude=78.48))
++            db.commit()
++        assert find_ward(db, 17.39, 78.48).ward_number == 901
++    finally:
++        db.close()
++
++    token = register_and_login(client, "ward_user@test.com")
++    resp = client.post(
++        "/api/complaints",
++        json={"title": "Garbage near ward office", "description": "Garbage pile for three days",
++              "category": "Garbage", "severity": "MEDIUM", "safety_risk": False,
++              "location": {"latitude": 17.31, "longitude": 78.48}},
++        headers={"Authorization": f"Bearer {token}"},
++    )
++    assert resp.status_code == 200
++    cid = resp.json()["data"]["id"]
++    db = SessionLocal()
++    try:
++        ward = db.query(Complaint).get(cid).ward
++        assert ward is not None and ward.ward_number == 902
++    finally:
++        db.close()
++
++
++def test_load_image_bytes_reads_local_upload():
++    uploads = Path(__file__).resolve().parents[2] / "uploads"
++    uploads.mkdir(exist_ok=True)
++    f = uploads / "unit_test_image.png"
++    f.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
++    try:
++        data, mime = load_image_bytes("/uploads/unit_test_image.png")
++        assert mime == "image/png" and data.startswith(b"\x89PNG")
++    finally:
++        f.unlink()
++
++
++def test_load_image_bytes_rejects_path_traversal_and_missing():
++    assert load_image_bytes("/uploads/../backend/seed.py") is None
++    assert load_image_bytes("/uploads/does_not_exist.jpg") is None
++    assert load_image_bytes(None) is None
++
++
++def test_gemini_request_contains_image_pixels(monkeypatch):
++    """The live Gemini call must carry the image as inline data, not just its URL."""
++    import app.services.ai_service as ai
++
++    uploads = Path(__file__).resolve().parents[2] / "uploads"
++    uploads.mkdir(exist_ok=True)
++    f = uploads / "unit_test_pothole.jpg"
++    f.write_bytes(b"\xff\xd8\xff" + b"1" * 64)
++    captured = {}
++
++    class FakeResp:
++        def raise_for_status(self):
++            pass
++
++        def json(self):
++            return {"candidates": [{"content": {"parts": [{"text": '{"category":"Pothole","severity":"HIGH","safetyRisk":true,"description":"A pothole","confidence":0.8}'}]}}]}
++
++    class FakeClient:
++        def __init__(self, *a, **k):
++            pass
++
++        def __enter__(self):
++            return self
++
++        def __exit__(self, *a):
++            return False
++
++        def post(self, url, json):
++            captured["payload"] = json
++            return FakeResp()
++
++    monkeypatch.setattr(ai.httpx, "Client", FakeClient)
++    try:
++        svc = ai.GeminiAIService()
++        svc.api_key = "test-key"
++        result = svc.analyze_image("/uploads/unit_test_pothole.jpg", "big hole")
++        parts = captured["payload"]["contents"][0]["parts"]
++        assert any("inline_data" in p for p in parts)
++        assert result["category"] == "Pothole" and result["imageSent"] is True
++    finally:
++        f.unlink()
+-- 
+2.43.0
+

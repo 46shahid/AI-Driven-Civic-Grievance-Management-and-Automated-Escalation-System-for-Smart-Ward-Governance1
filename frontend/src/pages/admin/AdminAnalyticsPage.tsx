@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from "recharts";
 import { getAnalytics } from "../../services/dashboard";
 import { LoadingState } from "../../components/LoadingState";
+import { SlaRiskPanel } from "../../components/SlaRiskPanel";
 
 const COLORS = ["#2f75b8", "#f59e0b", "#ef4444", "#10b981", "#6366f1", "#84cc16", "#ec4899"];
 
@@ -28,6 +29,7 @@ export const AdminAnalyticsPage: React.FC = () => {
     <div className="space-y-6">
       <h1 className="text-xl font-semibold text-slate-800">Analytics</h1>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <SlaRiskPanel canRetrain linkBase="/complaints" />
         <div className="card">
           <h2 className="font-semibold text-slate-800 mb-3">Complaints by Category</h2>
           <ResponsiveContainer width="100%" height={280}>

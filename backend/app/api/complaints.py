@@ -135,6 +135,14 @@ def create_complaint(
     else:
         log_event(db, complaint.id, "DEPARTMENT_ASSIGNED", "No available officer found; complaint pending manual assignment.")
 
+    # Predictive SLA-breach risk and early warning (never blocks submission)
+    try:
+        from app.services.sla_risk_service import apply_risk
+        apply_risk(db, complaint)
+    except Exception as exc:  # pragma: no cover
+        db.rollback()
+        log_event(db, complaint.id, "SLA_RISK_SKIPPED", f"Risk scoring skipped: {exc}")
+
     notify(db, current_user.id, "STATUS", "Complaint submitted", f"Your complaint #{complaint.id} was submitted and analyzed.", complaint_id=complaint.id)
 
     db.refresh(complaint)

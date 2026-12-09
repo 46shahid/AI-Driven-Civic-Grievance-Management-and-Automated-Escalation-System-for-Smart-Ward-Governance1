@@ -11,9 +11,9 @@ from app.core.deps import get_current_user, require_roles
 from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
-from app.schemas.assignment import AssignmentOut, AcknowledgeRequest, ReassignRequest
+from app.schemas.assignment import AssignmentOut, AcknowledgeRequest, ReassignRequest, ManualAssignRequest
 from app.schemas.common import ApiResponse
-from app.services.assignment_service import assign_complaint
+from app.services.assignment_service import assign_complaint, assign_to_officer, has_active_assignment, open_load, _pick_officer
 from app.services.audit_service import log_event
 from app.services.notification_service import notify
 from app.services.settings_service import get_setting_float
@@ -33,19 +33,52 @@ def _latest_assignment(db: Session, complaint_id: int) -> ComplaintAssignment:
     return a
 
 
-@router.post("/{complaint_id}/assign", response_model=ApiResponse[AssignmentOut])
-def manual_assign(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+@router.get("/{complaint_id}/assignable-officers")
+def assignable_officers(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+    """Officers who can take this complaint: all active officers for an admin, the head's own officers for a head."""
+    from app.models.department import Department
     complaint = db.query(Complaint).filter(Complaint.id == complaint_id).first()
     if not complaint:
         raise HTTPException(status_code=404, detail="Complaint not found")
-    assignment = assign_complaint(db, complaint)
-    if not assignment:
-        raise HTTPException(status_code=400, detail="No available officer to assign")
-    complaint.status = ComplaintStatus.ASSIGNED
-    db.commit()
-    log_event(db, complaint.id, "DEPARTMENT_ASSIGNED", "Manually (re)assigned by authority.", user_id=current_user.id, add_status_history=True)
-    notify(db, assignment.assigned_to, "ASSIGNMENT", "Complaint assigned to you", f"Complaint #{complaint.id} assigned to you.", complaint_id=complaint.id)
-    return ApiResponse(data=AssignmentOut.model_validate(assignment), message="Complaint assigned")
+    q = db.query(User).filter(User.role == UserRole.OFFICER, User.is_active.is_(True))
+    if current_user.role == UserRole.DEPARTMENT_HEAD:
+        q = q.filter(User.department_id == current_user.department_id)
+    depts = {d.id: d.name for d in db.query(Department).all()}
+    officers = [{"id": u.id, "name": u.name, "email": u.email, "departmentId": u.department_id,
+                 "department": depts.get(u.department_id, "-"), "openComplaints": open_load(db, u.id),
+                 "sameDepartment": u.department_id == complaint.department_id} for u in q.all()]
+    officers.sort(key=lambda o: (not o["sameDepartment"], o["openComplaints"]))
+    return ApiResponse(data={"complaintDepartmentId": complaint.department_id,
+                             "complaintDepartment": depts.get(complaint.department_id, "-"), "officers": officers})
+
+
+@router.post("/{complaint_id}/assign", response_model=ApiResponse[AssignmentOut])
+def manual_assign(complaint_id: int, payload: ManualAssignRequest | None = None, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+    """Assign a complaint that is waiting for an officer, to a chosen officer or the least-loaded one."""
+    complaint = db.query(Complaint).filter(Complaint.id == complaint_id).first()
+    if not complaint:
+        raise HTTPException(status_code=404, detail="Complaint not found")
+    if has_active_assignment(db, complaint_id):
+        raise HTTPException(status_code=400, detail="Complaint already has an officer; use reassign instead")
+    if current_user.role == UserRole.DEPARTMENT_HEAD and complaint.department_id not in (None, current_user.department_id):
+        raise HTTPException(status_code=403, detail="Complaint belongs to another department")
+
+    officer_id = payload.officer_id if payload else None
+    if officer_id is not None:
+        officer = db.query(User).filter(User.id == officer_id, User.role == UserRole.OFFICER, User.is_active.is_(True)).first()
+        if not officer:
+            raise HTTPException(status_code=400, detail="Not an active officer")
+        if current_user.role == UserRole.DEPARTMENT_HEAD and officer.department_id != current_user.department_id:
+            raise HTTPException(status_code=403, detail="Officer belongs to another department")
+    else:
+        officer = _pick_officer(db, complaint.department_id) if complaint.department_id else None
+        if not officer:
+            raise HTTPException(status_code=400, detail="No officer in this department; choose one from another department")
+
+    assignment = assign_to_officer(db, complaint, officer)
+    log_event(db, complaint.id, "DEPARTMENT_ASSIGNED", f"Manually assigned to {officer.name} by {current_user.name}.", user_id=current_user.id, add_status_history=True)
+    notify(db, officer.id, "ASSIGNMENT", "Complaint assigned to you", f"Complaint #{complaint.id} ({complaint.title}) has been assigned to you.", complaint_id=complaint.id)
+    return ApiResponse(data=AssignmentOut.model_validate(assignment), message=f"Assigned to {officer.name}")
 
 
 @router.get("/{complaint_id}/assignment", response_model=ApiResponse[AssignmentOut])

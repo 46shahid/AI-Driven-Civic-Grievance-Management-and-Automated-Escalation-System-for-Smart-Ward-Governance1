@@ -46,6 +46,21 @@ export async function closeComplaint(id: number) {
   return res.data;
 }
 
+export async function reopenComplaint(id: number, reason: string) {
+  const res = await api.post(`/api/complaints/${id}/reopen`, { reason });
+  return res.data;
+}
+
+export async function getAssignableOfficers(id: number) {
+  const res = await api.get(`/api/complaints/${id}/assignable-officers`);
+  return res.data.data;
+}
+
+export async function assignToOfficer(id: number, officer_id: number) {
+  const res = await api.post(`/api/complaints/${id}/assign`, { officer_id });
+  return res.data;
+}
+
 export async function reassignComplaint(id: number, new_officer_id: number, reason?: string) {
   const res = await api.post(`/api/complaints/${id}/reassign`, { new_officer_id, reason });
   return res.data.data;

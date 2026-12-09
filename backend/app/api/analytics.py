@@ -77,3 +77,31 @@ def ward_analytics(db: Session = Depends(get_db), current_user: User = Depends(r
     """Complaint load per ward: total, open, resolved and escalated."""
     from app.services.ward_service import ward_summary
     return ApiResponse(data=ward_summary(db))
+
+
+# ---------------------------------------------------------------- predictive SLA risk
+@router.get("/sla-risk")
+def sla_risk_overview(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+    """Model status, the current threshold and the open complaints ranked by predicted breach risk."""
+    from app.services.sla_risk_service import model_summary, CLOSED_STATES
+    from app.services.settings_service import get_setting, get_setting_float
+    q = _scope(db, current_user).filter(Complaint.breach_risk.isnot(None), Complaint.status.notin_(CLOSED_STATES))
+    top = q.order_by(Complaint.breach_risk.desc()).limit(20).all()
+    threshold = get_setting_float(db, "PREDICTIVE_ESCALATION_THRESHOLD")
+    return ApiResponse(data={
+        "model": model_summary(),
+        "enabled": str(get_setting(db, "PREDICTIVE_ESCALATION_ENABLED")).lower() in ("1", "true", "yes", "on"),
+        "threshold": threshold,
+        "openAboveThreshold": q.filter(Complaint.breach_risk >= threshold).count(),
+        "topOpen": [{"id": c.id, "title": c.title, "category": c.category, "status": c.status.value,
+                     "risk": c.breach_risk, "method": c.breach_risk_method} for c in top],
+    })
+
+
+@router.post("/sla-risk/retrain")
+def sla_risk_retrain(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN))):
+    """Relearn the risk model now and re-score every open complaint."""
+    from app.services.sla_risk_service import train, rescore_open
+    summary = train(db)
+    rescored = rescore_open(db)
+    return ApiResponse(data={"model": summary, "rescoredOpenComplaints": rescored}, message="Risk model retrained")

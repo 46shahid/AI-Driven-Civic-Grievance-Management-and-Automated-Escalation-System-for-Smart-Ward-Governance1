@@ -14,6 +14,7 @@ import random
 from datetime import datetime, timedelta
 
 from app.core.database import Base, engine, SessionLocal
+import app.main  # noqa: F401  adds any new columns to an existing database before seeding
 from app.core.security import hash_password
 from app.models.user import User, UserRole
 from app.models.department import Department
@@ -86,6 +87,32 @@ def jittered_location(i: int):
     return BASE_LAT + random.uniform(-0.03, 0.03), BASE_LON + random.uniform(-0.03, 0.03)
 
 
+EXTRA_OFFICERS = [
+    ("Parks Officer", "parks.officer@civicai.demo", "Parks & Emergency Services"),
+    ("General Officer", "general.officer@civicai.demo", "General Civic Services"),
+]
+
+
+def ensure_extra_officers() -> None:
+    """Officers for the departments the first demo data left empty (safe to run on an existing database)."""
+    from app.services.assignment_service import assign_waiting
+    db = SessionLocal()
+    try:
+        depts = {d.name: d for d in db.query(Department).all()}
+        added = []
+        for name, email, dept_name in EXTRA_OFFICERS:
+            if dept_name in depts and not db.query(User).filter(User.email == email).first():
+                db.add(User(name=name, email=email, password_hash=hash_password(DEMO_PASSWORD), role=UserRole.OFFICER,
+                            department_id=depts[dept_name].id, is_active=True))
+                added.append(email)
+        db.commit()
+        if added:
+            print("Added officers:", ", ".join(added))
+            print(f"Assigned {assign_waiting(db)} complaint(s) that were waiting for an officer.")
+    finally:
+        db.close()
+
+
 def run():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
@@ -122,6 +149,7 @@ def run():
                 ("Water Officer", "water.officer@civicai.demo", "Water Supply"),
                 ("Drainage Officer", "drainage.officer@civicai.demo", "Drainage"),
             ]
+            officer_defs += EXTRA_OFFICERS
             for name, email, dept_name in officer_defs:
                 db.add(User(name=name, email=email, password_hash=hash_password(DEMO_PASSWORD), role=UserRole.OFFICER, department_id=depts[dept_name].id, is_active=True))
 
@@ -249,5 +277,63 @@ def run():
         db.close()
 
 
+# ---------------------------------------------------------------- synthetic history (demo only)
+# Lateness probability by category; used only to give the SLA-risk model a past to learn
+# from in a demo. These are NOT real data and must never be reported as results.
+HISTORY_LATE_PROB = {
+    "Drainage": 0.55, "Water Leakage": 0.45, "Road Damage": 0.40, "Pothole": 0.35, "Fallen Tree": 0.20,
+    "Garbage": 0.25, "Broken Streetlight": 0.15, "Damaged Road Sign": 0.10, "General Civic Issue": 0.30,
+}
+
+
+def seed_history(n: int = 400, seed: int = 7) -> None:
+    """Add n resolved complaints from 30-150 days ago with realistic on-time / late outcomes."""
+    rng = random.Random(seed)
+    db = SessionLocal()
+    try:
+        if db.query(Complaint).filter(Complaint.title.like("[history]%")).count():
+            print("History already seeded. Skipping.")
+            return
+        citizens = db.query(User).filter(User.role == UserRole.CITIZEN).all()
+        now = datetime.utcnow()
+        cats = list(HISTORY_LATE_PROB)
+        for i in range(n):
+            cat = rng.choice(cats)
+            dept = db.query(Department).filter(Department.name == CATEGORY_TO_DEPARTMENT.get(cat, DEFAULT_DEPARTMENT)).first()
+            officer = db.query(User).filter(User.role == UserRole.OFFICER, User.department_id == dept.id).first() if dept else None
+            officer = officer or db.query(User).filter(User.role == UserRole.OFFICER).first()
+            created = now - timedelta(days=rng.uniform(30, 150))
+            sev = rng.choice([Severity.LOW, Severity.MEDIUM, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL])
+            p_late = HISTORY_LATE_PROB[cat] + (0.10 if created.weekday() >= 5 else 0) + (0.10 if sev == Severity.LOW else 0)
+            hours_allowed = {Severity.CRITICAL: 12, Severity.HIGH: 24, Severity.MEDIUM: 48, Severity.LOW: 72}[sev]
+            late = rng.random() < p_late
+            took = hours_allowed * (rng.uniform(1.1, 3.0) if late else rng.uniform(0.2, 0.95))
+            lat, lon = jittered_location(i)
+            c = Complaint(citizen_id=rng.choice(citizens).id, title=f"[history] {cat} report", description=f"Historical {cat.lower()} complaint.",
+                          category=cat, severity=sev, safety_risk=sev == Severity.CRITICAL, status=ComplaintStatus.RESOLVED,
+                          priority=sev.value, priority_score={"LOW": 25, "MEDIUM": 50, "HIGH": 70, "CRITICAL": 85}[sev.value],
+                          department_id=dept.id if dept else None, created_at=created, updated_at=created,
+                          resolved_at=created + timedelta(hours=took))
+            db.add(c); db.flush()
+            ward = find_ward(db, lat, lon)
+            c.ward_id = ward.id if ward else None
+            db.add(ComplaintLocation(complaint_id=c.id, latitude=lat, longitude=lon, address=None))
+            db.add(ComplaintAssignment(complaint_id=c.id, assigned_to=officer.id, assigned_at=created,
+                                       assignment_status=AssignmentStatus.RESOLVED, acknowledgement_deadline=created + timedelta(hours=6),
+                                       acknowledged_at=created + timedelta(hours=1), acknowledged_by=officer.id,
+                                       resolution_deadline=created + timedelta(hours=hours_allowed)))
+        db.commit()
+        print(f"Added {n} synthetic historical complaints for the SLA-risk demo.")
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--history", type=int, default=0, help="also add N synthetic past complaints for the SLA-risk demo")
+    args = ap.parse_args()
     run()
+    ensure_extra_officers()
+    if args.history:
+        seed_history(args.history)

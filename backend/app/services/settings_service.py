@@ -19,6 +19,8 @@ DEFAULTS = {
     "DUPLICATE_RADIUS_METERS": (str(settings.DUPLICATE_RADIUS_METERS), "Maximum GPS distance (meters) to flag a potential duplicate."),
     "SCHEDULER_INTERVAL_MINUTES": (str(settings.SCHEDULER_INTERVAL_MINUTES), "How often (minutes) the escalation scheduler runs."),
     "AI_MODE": (settings.AI_MODE, "AI mode: demo or live."),
+    "PREDICTIVE_ESCALATION_ENABLED": ("true", "Flag complaints with a high predicted SLA-breach risk to the Department Head at submission (true/false)."),
+    "PREDICTIVE_ESCALATION_THRESHOLD": ("0.70", "Predicted breach risk (0-1) at or above which a complaint is flagged early."),
     "WEIGHT_SEVERITY": ("30", "Max points contributed by severity to the priority score."),
     "WEIGHT_SAFETY": ("25", "Max points contributed by safety risk to the priority score."),
     "WEIGHT_LOCATION": ("20", "Max points contributed by location importance to the priority score."),

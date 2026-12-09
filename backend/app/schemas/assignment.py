@@ -25,3 +25,7 @@ class AcknowledgeRequest(BaseModel):
 class ReassignRequest(BaseModel):
     new_officer_id: int
     reason: str | None = None
+
+
+class ManualAssignRequest(BaseModel):
+    officer_id: int | None = None  # None: pick the least-loaded officer of the complaint's department

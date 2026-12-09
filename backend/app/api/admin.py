@@ -29,7 +29,8 @@ def create_user(payload: UserCreateByAdmin, db: Session = Depends(get_db), curre
     db.add(user)
     db.commit()
     db.refresh(user)
-    return ApiResponse(data=UserOut.model_validate(user), message="User created")
+    picked = _pick_up_waiting(db, user)
+    return ApiResponse(data=UserOut.model_validate(user), message="User created" + (f"; {picked} waiting complaint(s) assigned" if picked else ""))
 
 
 @router.put("/users/{user_id}", response_model=ApiResponse[UserOut])
@@ -41,7 +42,16 @@ def update_user(user_id: int, payload: UserUpdate, db: Session = Depends(get_db)
         setattr(user, field, value)
     db.commit()
     db.refresh(user)
-    return ApiResponse(data=UserOut.model_validate(user), message="User updated")
+    picked = _pick_up_waiting(db, user)
+    return ApiResponse(data=UserOut.model_validate(user), message="User updated" + (f"; {picked} waiting complaint(s) assigned" if picked else ""))
+
+
+def _pick_up_waiting(db: Session, user: User) -> int:
+    """A new or re-activated officer takes the complaints waiting in their department."""
+    from app.services.assignment_service import assign_waiting
+    if user.role == UserRole.OFFICER and user.is_active and user.department_id:
+        return assign_waiting(db, user.department_id)
+    return 0
 
 
 @router.get("/departments", response_model=ApiResponse[list[DepartmentOut]])

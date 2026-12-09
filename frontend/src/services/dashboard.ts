@@ -12,6 +12,9 @@ export async function getDepartmentDashboard() {
 export async function getAdminDashboard() {
   return (await api.get("/api/dashboard/admin")).data.data;
 }
+export async function retrainSlaRisk() {
+  return (await api.post("/api/analytics/sla-risk/retrain")).data.data;
+}
 export async function getAnalytics(path: string) {
   return (await api.get(`/api/analytics/${path}`)).data.data;
 }
