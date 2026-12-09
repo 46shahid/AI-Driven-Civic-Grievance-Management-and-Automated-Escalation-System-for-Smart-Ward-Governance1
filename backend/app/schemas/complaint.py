@@ -39,6 +39,7 @@ class ComplaintOut(BaseModel):
     priority_score: float | None
     status: ComplaintStatus
     department_id: int | None
+    ward_id: int | None = None
     created_at: datetime
     updated_at: datetime
     resolved_at: datetime | None

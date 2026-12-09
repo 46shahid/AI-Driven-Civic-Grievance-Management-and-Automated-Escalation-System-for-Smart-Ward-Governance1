@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # AI
     AI_MODE: str = "demo"  # demo | live
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-1.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash"  # set GEMINI_MODEL in .env to switch models
 
     # Storage
     STORAGE_PROVIDER: str = "local"  # local | supabase

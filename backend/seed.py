@@ -27,6 +27,8 @@ from app.models.escalation import Escalation, EscalationStatus
 from app.models.resolution import Resolution
 from app.models.status_history import StatusHistory
 from app.models.notification import Notification
+from app.models.ward import Ward
+from app.services.ward_service import find_ward
 from app.services.settings_service import ensure_default_settings
 from app.services.priority_service import calculate_priority
 from app.services.assignment_service import CATEGORY_TO_DEPARTMENT, DEFAULT_DEPARTMENT
@@ -70,6 +72,16 @@ SAMPLE_COMPLAINTS = [
 ]
 
 
+# Demo wards: a 3 x 3 grid of ward centroids around the base point (illustrative, not official boundaries)
+DEMO_WARDS = [
+    (1, "Ward 1 - North West", "North Zone", 0.02, -0.02), (2, "Ward 2 - North", "North Zone", 0.02, 0.0),
+    (3, "Ward 3 - North East", "North Zone", 0.02, 0.02), (4, "Ward 4 - West", "Central Zone", 0.0, -0.02),
+    (5, "Ward 5 - Central", "Central Zone", 0.0, 0.0), (6, "Ward 6 - East", "Central Zone", 0.0, 0.02),
+    (7, "Ward 7 - South West", "South Zone", -0.02, -0.02), (8, "Ward 8 - South", "South Zone", -0.02, 0.0),
+    (9, "Ward 9 - South East", "South Zone", -0.02, 0.02),
+]
+
+
 def jittered_location(i: int):
     return BASE_LAT + random.uniform(-0.03, 0.03), BASE_LON + random.uniform(-0.03, 0.03)
 
@@ -85,6 +97,11 @@ def run():
                 db.add(Department(name=name, description=f"{name} department handling related civic complaints."))
             db.commit()
         depts = {d.name: d for d in db.query(Department).all()}
+
+        if db.query(Ward).count() == 0:
+            for num, name, zone, dlat, dlon in DEMO_WARDS:
+                db.add(Ward(ward_number=num, name=name, zone=zone, center_latitude=BASE_LAT + dlat, center_longitude=BASE_LON + dlon, radius_meters=1600))
+            db.commit()
 
         if db.query(User).filter(User.role == UserRole.ADMIN).count() == 0:
             admin = User(name="System Admin", email="admin@civicai.demo", password_hash=hash_password(DEMO_PASSWORD), role=UserRole.ADMIN, is_active=True)
@@ -145,6 +162,9 @@ def run():
 
             lat, lon = jittered_location(idx)
             db.add(ComplaintLocation(complaint_id=complaint.id, latitude=lat, longitude=lon, address=f"Sector {idx + 1}, Demo City"))
+            ward = find_ward(db, lat, lon)
+            if ward:
+                complaint.ward_id = ward.id
             db.add(ComplaintAnalysis(complaint_id=complaint.id, category=sample["category"], severity=sample["severity"].value, safety_risk=sample["safety_risk"], confidence=0.85, ai_provider="demo", raw_result=None))
             db.add(StatusHistory(complaint_id=complaint.id, status="COMPLAINT_CREATED", description="Citizen submitted a new complaint.", created_at=created_at))
             db.commit()

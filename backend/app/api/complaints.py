@@ -83,6 +83,13 @@ def create_complaint(
     loc = Location(complaint_id=complaint.id, latitude=payload.location.latitude, longitude=payload.location.longitude, address=payload.location.address)
     db.add(loc)
 
+    # Ward mapping (smart ward governance): nearest ward centroid to the GPS point
+    from app.services.ward_service import find_ward
+    ward = find_ward(db, payload.location.latitude, payload.location.longitude)
+    if ward:
+        complaint.ward_id = ward.id
+        log_event(db, complaint.id, "WARD_ASSIGNED", f"Mapped to Ward {ward.ward_number} ({ward.name}).")
+
     if payload.image_url:
         from app.models.complaint_image import ComplaintImage
         db.add(ComplaintImage(complaint_id=complaint.id, storage_url=payload.image_url, file_name="upload", mime_type="image/jpeg"))

@@ -12,16 +12,53 @@ Both implement the same interface: analyze_image() and generate_complaint().
 """
 from __future__ import annotations
 
+import base64
 import json
+import mimetypes
 import re
 from abc import ABC, abstractmethod
-from typing import Optional
+from pathlib import Path
+from typing import Optional, Tuple
 
 import httpx
 
 from app.core.config import get_settings
 
 settings = get_settings()
+
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # same limit as the upload endpoint
+
+
+def load_image_bytes(image_url: Optional[str]) -> Optional[Tuple[bytes, str]]:
+    """Return (bytes, mime_type) for an uploaded image, or None if it cannot be read.
+
+    Supports images stored locally by storage_service ("/uploads/<file>") and
+    public http(s) URLs (e.g. Supabase Storage). Never raises.
+    """
+    if not image_url:
+        return None
+    try:
+        if image_url.startswith("/uploads/"):
+            uploads_dir = (Path(__file__).resolve().parents[3] / "uploads").resolve()
+            path = (uploads_dir / image_url[len("/uploads/"):]).resolve()
+            if uploads_dir not in path.parents or not path.is_file():
+                return None
+            data = path.read_bytes()
+        elif image_url.startswith(("http://", "https://")):
+            with httpx.Client(timeout=15, follow_redirects=True) as client:
+                resp = client.get(image_url)
+                resp.raise_for_status()
+                data = resp.content
+        else:
+            return None
+        if not data or len(data) > MAX_IMAGE_BYTES:
+            return None
+        mime = mimetypes.guess_type(image_url)[0] or "image/jpeg"
+        if not mime.startswith("image/"):
+            return None
+        return data, mime
+    except Exception:
+        return None
 
 CATEGORY_KEYWORDS = {
     "Pothole": ["pothole", "hole", "crater"],
@@ -97,7 +134,8 @@ class DemoAIService(AIService):
             "severity": severity,
             "safetyRisk": safety_risk,
             "description": f"{category} detected from the uploaded image and description.",
-            "confidence": confidence,
+            "confidence": confidence,  # heuristic score of the rule-based baseline, not a model probability
+            "method": "keyword-rules",
             "provider": self.provider_name,
         }
 
@@ -151,6 +189,11 @@ class GeminiAIService(AIService):
         if not self.api_key:
             return None
         parts = [{"text": prompt}]
+        image = load_image_bytes(image_url)
+        if image:
+            data, mime = image
+            # Send the actual pixels to the multimodal model (inline image part)
+            parts.append({"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode("ascii")}})
         try:
             with httpx.Client(timeout=20) as client:
                 payload = {"contents": [{"parts": parts}]}
@@ -174,17 +217,21 @@ class GeminiAIService(AIService):
             return None
 
     def analyze_image(self, image_url: str, description: Optional[str] = None) -> dict:
+        categories = ", ".join(list(CATEGORY_KEYWORDS) + ["General Civic Issue"])
         prompt = (
-            "You are a civic issue detection assistant. Analyze the described civic issue "
-            f"image located at {image_url} with citizen note: '{description or ''}'. "
+            "You are a civic issue detection assistant for a municipal ward office. "
+            "Look at the attached photograph of a civic problem and the citizen's note: "
+            f"'{description or ''}'. Choose the category from: {categories}. "
+            "Judge severity from what is visible (size, spread, risk to people or vehicles). "
             'Respond ONLY with JSON: {"category":"...","severity":"LOW|MEDIUM|HIGH|CRITICAL",'
-            '"safetyRisk":true|false,"description":"...","confidence":0.0}'
+            '"safetyRisk":true|false,"description":"one sentence describing what is visible","confidence":0.0}'
         )
-        raw = self._call(prompt)
+        raw = self._call(prompt, image_url)
         parsed = self._extract_json(raw) if raw else None
         if not parsed:
             return self.fallback.analyze_image(image_url, description)
         parsed.setdefault("provider", self.provider_name)
+        parsed["imageSent"] = load_image_bytes(image_url) is not None
         return parsed
 
     def generate_complaint(

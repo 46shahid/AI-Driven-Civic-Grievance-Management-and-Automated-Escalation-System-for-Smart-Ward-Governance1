@@ -44,6 +44,22 @@ register_error_handlers(app)
 # Ensure tables exist (for SQLite/demo use; use Alembic migrations for PostgreSQL production)
 Base.metadata.create_all(bind=engine)
 
+
+def _add_missing_columns():
+    """Light migration for existing SQLite/PostgreSQL databases: add complaints.ward_id if absent."""
+    from sqlalchemy import inspect, text
+    try:
+        cols = {c["name"] for c in inspect(engine).get_columns("complaints")}
+        if "ward_id" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE complaints ADD COLUMN ward_id INTEGER REFERENCES wards(id)"))
+            logger.info("Added complaints.ward_id column.")
+    except Exception as exc:  # never block startup
+        logger.warning("Column migration skipped: %s", exc)
+
+
+_add_missing_columns()
+
 # Serve locally-stored uploaded images
 uploads_dir = Path(__file__).resolve().parents[2] / "uploads"
 uploads_dir.mkdir(parents=True, exist_ok=True)

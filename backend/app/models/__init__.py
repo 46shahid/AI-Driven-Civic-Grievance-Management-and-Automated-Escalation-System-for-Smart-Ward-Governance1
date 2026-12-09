@@ -13,10 +13,11 @@ from app.models.notification import Notification
 from app.models.resolution import Resolution
 from app.models.system_setting import SystemSetting
 from app.models.audit_log import AuditLog
+from app.models.ward import Ward
 
 __all__ = [
     "User", "UserRole", "Department", "Complaint", "ComplaintStatus", "Severity", "Priority",
     "ComplaintImage", "ComplaintAnalysis", "ComplaintLocation", "ComplaintDuplicate",
     "PriorityAnalysis", "ComplaintAssignment", "AssignmentStatus", "StatusHistory",
-    "Escalation", "EscalationStatus", "Notification", "Resolution", "SystemSetting", "AuditLog",
+    "Escalation", "EscalationStatus", "Notification", "Resolution", "SystemSetting", "AuditLog", "Ward",
 ]

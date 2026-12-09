@@ -70,3 +70,10 @@ def escalation_analytics(db: Session = Depends(get_db), current_user: User = Dep
     total = query.count()
     open_count = query.filter(Escalation.status == "OPEN").count()
     return ApiResponse(data={"totalEscalations": total, "openEscalations": open_count})
+
+
+@router.get("/wards")
+def ward_analytics(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+    """Complaint load per ward: total, open, resolved and escalated."""
+    from app.services.ward_service import ward_summary
+    return ApiResponse(data=ward_summary(db))
