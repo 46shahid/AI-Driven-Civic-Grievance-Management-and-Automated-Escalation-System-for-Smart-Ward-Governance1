@@ -1,0 +1,3 @@
+# Extra packages for the research pipeline (ml/), on top of backend/requirements.txt
+pandas>=2.2
+matplotlib>=3.8
