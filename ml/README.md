@@ -1,5 +1,9 @@
 # Research pipeline (paper experiments)
 
+> **Two pipelines.** `ml.run_research` is the current one: leakage-controlled, with calibration, fairness, silent-district and
+> recurrence experiments. See [EXPERIMENTAL_DESIGN.md](../EXPERIMENTAL_DESIGN.md). `ml.run_all`, described below, is the original
+> two-experiment pipeline, kept for comparison and for the duplicate experiment.
+
 Two experiments on real NYC 311 complaints:
 
 1. **Predictive escalation.** At the moment a complaint is created, predict whether it will

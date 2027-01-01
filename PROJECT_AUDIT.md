@@ -44,6 +44,7 @@ one-to-many `complaint_images`, `complaint_analysis`, `complaint_assignments`, `
 | Frequently filtered columns (`complaints.status`, `citizen_id`, `department_id`, `ward_id`) have no index. | Open |
 | Times are stored as UTC without a timezone. | Display fixed in the frontend; storage unchanged |
 | Deleting a complaint left rows pointing at it, which fails when foreign keys are enforced (**confirmed**). | Fixed |
+| Deleting a complaint left its photos in storage (**confirmed**). | Fixed |
 | Wards are centre points, so a complaint goes to the nearest centre and not to the ward that contains it. | Open |
 
 ## 4. AI and ML components

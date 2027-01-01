@@ -1,1000 +1,224 @@
-# 🏙️ CivicAI – AI-Based Civic Issue Detection, Prioritization and Resolution System
+# CivicAI
 
-CivicAI is an AI-powered civic issue management platform that allows citizens to report problems such as potholes, damaged roads, garbage accumulation, broken streetlights, water leakage, and other civic issues.
+**AI-driven civic grievance management and automated escalation for smart ward governance**
 
-The system combines **AI-assisted issue analysis, Generative AI, duplicate detection, priority scoring, automatic department assignment, acknowledgement tracking, deadline monitoring, escalation, and resolution management** into a single end-to-end workflow.
+Residents report civic issues with a description, a place and an optional photo. CivicAI sends each complaint to a department and an
+officer, sets deadlines, escalates missed ones, and lets the resident confirm or reject the fix. It also predicts which complaints are
+likely to run late and shows department heads where reporting or service differs between wards.
 
----
+This is an academic prototype. It is not connected to any municipal service.
 
-## 📌 Table of Contents
+- [Research contribution](#research-contribution)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [API](#api)
+- [Model training and experiments](#model-training-and-experiments)
+- [Testing](#testing)
+- [Limitations](#limitations)
+- [Future scope](#future-scope)
 
-- [About the Project](#-about-the-project)
-- [Features](#-features)
-- [Tech Stack](#️-tech-stack)
-- [Project Workflow](#-project-workflow)
-- [AI Components](#-ai-components)
-- [System Architecture](#-system-architecture)
-- [User Roles](#-user-roles)
-- [Project Structure](#-project-structure)
-- [Installation](#️-installation)
-- [Usage](#-usage)
-- [Testing](#-testing)
-- [Demo Credentials](#-demo-credentials)
-- [Project Status](#-project-status)
-- [Limitations](#️-limitations)
-- [Future Scope](#-future-scope)
+## Research contribution
 
----
+Topic: *Equity-aware predictive grievance management using multimodal AI and adaptive escalation.*
 
-## 📖 About the Project
+The individual parts are known methods. The contribution is combining them in one working system and testing them on real complaints
+under rules that prevent leakage, with results that include what did not work.
 
-Civic issue reporting is often manual, unstructured, and difficult to track. Citizens may not know whether their complaint has been received, complaints can be duplicated, and urgent issues may not receive appropriate priority.
+| Question | Finding (NYC 311, 2025: Queens / Brooklyn) |
+|---|---|
+| Can late complaints be predicted at submission? | Moderately. ROC-AUC 0.709 / 0.724, against 0.636 / 0.638 for a historical-rate lookup. |
+| Is the proposed model better than plain gradient boosting? | Not consistently (0.698 / 0.731). Its probabilities are better calibrated: error 0.040 / 0.016, against 0.073 / 0.070. |
+| Do early warnings serve all areas equally? | No. Recall differs by 6.0 / 6.5 points between poverty groups. Separate thresholds did **not** fix it. |
+| Can a drop in reporting be told apart from a citywide change? | Promising. False alarms fell from 24.5% / 21.7% to 7.5% / 7.1%. The drops were artificial. |
+| Can repeat reports be predicted at closure? | ROC-AUC 0.759 / 0.733, but a simple lookup is nearly as good (0.753 / 0.727). |
 
-CivicAI addresses these problems through an integrated digital workflow.
+These results are for New York and may not hold elsewhere.
 
-Citizens can submit an issue with:
+| Document | Content |
+|---|---|
+| [PROJECT_AUDIT.md](PROJECT_AUDIT.md) | State of the original code, problems found, roadmap |
+| [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md) | Related work |
+| [RESEARCH_GAP.md](RESEARCH_GAP.md) | Gaps, research questions, claims to avoid |
+| [PROPOSED_METHODOLOGY.md](PROPOSED_METHODOLOGY.md) | Methods and formulas |
+| [EXPERIMENTAL_DESIGN.md](EXPERIMENTAL_DESIGN.md) | Data, leakage rules, experiments, results, threats to validity |
+| [research_results/](research_results/) | Tables and figures |
 
-- 📷 Image
-- 📝 Description
-- 📍 Location
+## Features
 
-The system then analyzes the issue, generates a structured complaint, checks for duplicate reports, calculates priority, assigns the complaint to the appropriate department and officer, and tracks it until resolution.
+| Role | Can do |
+|---|---|
+| Citizen | Report with suggested category and wording, follow progress and deadlines, close or reopen after a fix, withdraw |
+| Officer | Acknowledge, start and resolve assigned work, attach evidence, see the risk of running late and why |
+| Department head | Assign and reassign, handle escalations, view analytics, map and ward equity for the department |
+| Administrator | All departments, users, settings, audit log, risk model retraining |
 
-The system also provides **authority acknowledgement and automatic escalation** when deadlines are missed.
+How the automated parts work, and how far they go:
 
----
+| Part | Method | Status |
+|---|---|---|
+| Category, severity, wording | Google Gemini in live mode; keyword rules in demo mode | Demo mode does not examine photos. Live accuracy has not been measured. |
+| Duplicates | TF-IDF text similarity, distance and category | Working |
+| Priority | Weighted score of five visible factors; repeat reports count distinct residents | Working |
+| Risk of running late | Gradient boosting once there is enough history, otherwise the category's past rate | Working; the app model learns from the app's own data |
+| Risk explanation | Exact Shapley values | Shown only when the gradient-boosting model is active |
+| Escalation | Scheduler checks acknowledgement and resolution deadlines | Working |
+| Ward equity | Late rate, resolution time and drops in reporting by ward | Working; needs enough complaints per ward |
+| Evidence check | Image hash finds reused photos | Does **not** judge whether the repair was done |
 
-## ✨ Features
-
-### 👤 Citizen
-
-- Report civic issues with image, description, and location
-- AI-assisted issue and severity analysis
-- AI-generated professional complaint
-- Review and edit generated complaint
-- Duplicate complaint detection
-- Transparent priority score
-- Complaint status and timeline tracking
-- Authority acknowledgement visibility
-- In-app notifications
-
-### 🤖 AI & NLP
-
-- AI-based civic issue analysis
-- Generative AI complaint creation
-- TF-IDF text vectorization
-- Cosine Similarity for duplicate detection
-- GPS-based geographic validation
-- Context-aware weighted priority scoring
-
-### 🏢 Authority Workflow
-
-- Automatic department assignment
-- Officer assignment
-- Mandatory complaint acknowledgement
-- Deadline tracking
-- Automatic escalation
-- Resolution tracking
-- Resolution evidence
-- Citizen notification
-
-### 🔐 Administration
-
-- JWT authentication
-- Role-Based Access Control
-- User and department management
-- Complaint monitoring
-- Analytics dashboards
-- Audit logs
-- Configurable priority and deadline settings
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- React Router
-- Leaflet
-- OpenStreetMap
-- Recharts
-
-### Backend
-
-- Python
-- FastAPI
-- SQLAlchemy
-- Pydantic
-- JWT Authentication
-- Role-Based Access Control
-
-### Database
-
-- SQLite for local/demo execution
-- PostgreSQL supported
-
-### AI / Machine Learning
-
-- Gemini AI
-- Demo AI Mode
-- Scikit-learn
-- TF-IDF
-- Cosine Similarity
-- Haversine Distance
-- Weighted Priority Scoring
-
-### Other
-
-- APScheduler
-- REST APIs
-- Local / Supabase object storage
-
----
-
-## 🔄 Project Workflow
+## Architecture
 
 ```text
-Citizen
-   │
-   ▼
-Image + Description + Location
-   │
-   ▼
-AI Issue Detection
-   │
-   ▼
-Severity & Safety Analysis
-   │
-   ▼
-AI Complaint Generation
-   │
-   ▼
-Citizen Review / Edit
-   │
-   ▼
-Duplicate Detection
-(TF-IDF + Cosine Similarity + GPS)
-   │
-   ▼
-Priority Scoring
-   │
-   ▼
-Department & Officer Assignment
-   │
-   ▼
-Officer Acknowledgement
-   │
-   ├── Acknowledged
-   │       │
-   │       ▼
-   │   Work in Progress
-   │       │
-   │       ▼
-   │     Resolved
-   │       │
-   │       ▼
-   │   Citizen Notification
-   │
-   └── Deadline Missed
-           │
-           ▼
-      Automatic Escalation
-           │
-           ▼
-     Department Head
+ Browser: React, TypeScript, Tailwind, Recharts, Leaflet
+    │  REST + JWT
+ FastAPI ── access rules ── services ── SQLAlchemy ── SQLite or PostgreSQL
+    │                         ├─ ai, duplicate, priority, assignment
+    │                         ├─ sla_risk, equity, evidence
+    │                         └─ storage (local folder or Supabase)
+    └─ APScheduler: deadlines, waiting complaints, model retraining
+
+ ml/ (offline): NYC 311 download → features → models → evaluation → research_results/
 ```
-
----
-
-## 🧠 AI Components
-
-### 1. AI Issue Analysis
-
-The system analyzes the submitted image and description to identify the possible civic issue, severity, and safety risk.
-
-Example categories include:
-
-- Pothole
-- Road Damage
-- Garbage Accumulation
-- Broken Streetlight
-- Water Leakage
-- Drainage Issue
-- Fallen Tree
-
-CivicAI provides two AI modes.
-
-#### Demo AI Mode
-
-- Works offline
-- Requires no API key
-- Uses deterministic rule-based analysis
-- Useful for local development and demonstration
-
-#### Live AI Mode
-
-- Uses Google Gemini
-- Supports AI-assisted analysis of the submitted issue
-- Requires a Gemini API key
-- Automatically falls back to Demo AI if the API request fails
-
----
-
-### 2. Generative AI Complaint Generation
-
-The citizen's description is converted into a structured and professional complaint.
-
-The generated complaint can be reviewed and edited by the citizen before submission.
-
-The generated complaint can include:
-
-- Issue category
-- Issue description
-- Severity
-- Safety concern
-- Location
-- Recommended action
-
-This reduces the need for citizens to manually prepare formal complaint text.
-
----
-
-### 3. Duplicate Detection
-
-Potential duplicate complaints are identified using text similarity, geographic proximity, and issue category.
-
-The basic process is:
 
 ```text
-Complaint Description
-        │
-        ▼
-      TF-IDF
-        │
-        ▼
-Cosine Similarity
-        │
-        ▼
- Text Similarity
-        │
-        ├──────────────┐
-        ▼              ▼
- GPS Distance    Issue Category
-        │              │
-        └───────┬──────┘
-                ▼
-       Duplicate Validation
+backend/app/     api, core, models, schemas, services, workers
+backend/seed.py  demo data
+frontend/src/    components, context, hooks, layouts, pages, services, utils
+ml/              research pipeline
+tests/           backend and ml
 ```
 
-#### TF-IDF
+The offline research models and the app's risk model are separate. New York data is never used to score complaints in the app.
 
-TF-IDF converts complaint descriptions into numerical vectors based on the importance of words within the complaint collection.
+## Installation
 
-#### Cosine Similarity
+You need Python 3.12, Node.js 18 or newer, and npm.
 
-Cosine Similarity measures how similar two complaint descriptions are.
+```bash
+git clone https://github.com/46shahid/AI-Driven-Civic-Grievance-Management-and-Automated-Escalation-System-for-Smart-Ward-Governance1.git
+cd AI-Driven-Civic-Grievance-Management-and-Automated-Escalation-System-for-Smart-Ward-Governance1
 
-A higher similarity indicates that two complaints may describe the same issue.
-
-#### GPS Validation
-
-Geographic distance is considered along with text similarity.
-
-This helps distinguish between:
-
-- Two similar complaints about the same location
-- Two similar complaints occurring at different locations
-
-#### Category Validation
-
-The detected issue category is also considered before treating two complaints as potential duplicates.
-
----
-
-### 4. Context-Aware Priority Scoring
-
-CivicAI uses a transparent weighted scoring approach instead of a black-box priority prediction model.
-
-The priority score considers factors such as:
-
-- Severity
-- Safety risk
-- Location importance
-- Recurrence
-- Related reports
-- Issue category urgency
-
-Example:
-
-```text
-Severity
-   +
-Safety Risk
-   +
-Location Importance
-   +
-Recurrence
-   +
-Related Reports
-   +
-Category Urgency
-   │
-   ▼
-Weighted Priority Score
-   │
-   ▼
-Low / Medium / High / Critical
-```
-
-The weighted approach makes the priority decision easier to understand and explain.
-
----
-
-## 🏗️ System Architecture
-
-```text
-                    ┌──────────────────────┐
-                    │      CITIZEN         │
-                    │  Web Application     │
-                    └──────────┬───────────┘
-                               │
-                               ▼
-                    ┌──────────────────────┐
-                    │   React + TypeScript │
-                    │   Vite + Tailwind    │
-                    └──────────┬───────────┘
-                               │
-                         REST API / JWT
-                               │
-                               ▼
-                    ┌──────────────────────┐
-                    │      FastAPI         │
-                    │      Backend         │
-                    └──────────┬───────────┘
-                               │
-             ┌─────────────────┼─────────────────┐
-             │                 │                 │
-             ▼                 ▼                 ▼
-      ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
-      │ AI Service  │   │ Duplicate   │   │  Priority   │
-      │ Gemini /    │   │ Detection   │   │  Scoring    │
-      │ Demo Mode   │   │ TF-IDF +    │   │  Weighted   │
-      └─────────────┘   │ Cosine + GPS│   └─────────────┘
-                        └─────────────┘
-             │                 │                 │
-             └─────────────────┼─────────────────┘
-                               │
-                               ▼
-                    ┌──────────────────────┐
-                    │   Department Routing │
-                    │   & Officer Assign.  │
-                    └──────────┬───────────┘
-                               │
-                               ▼
-                    ┌──────────────────────┐
-                    │ Authority Workflow   │
-                    │ Acknowledgement      │
-                    │ Deadlines            │
-                    │ Escalation           │
-                    │ Resolution           │
-                    └──────────┬───────────┘
-                               │
-                               ▼
-                    ┌──────────────────────┐
-                    │ SQLite / PostgreSQL  │
-                    │ Audit Logs           │
-                    │ Notifications        │
-                    └──────────────────────┘
-```
-
----
-
-## 👥 User Roles
-
-CivicAI implements role-based access control.
-
-### 👤 Citizen
-
-Citizens can:
-
-- Register and login
-- Submit civic complaints
-- Upload issue images
-- Provide descriptions
-- Provide location
-- Review AI-generated complaints
-- View duplicate warnings
-- Track priority
-- Track complaint status
-- View acknowledgement
-- Receive notifications
-- Track resolution
-
-### 👨‍💼 Officer
-
-Officers can:
-
-- View assigned complaints
-- Review complaint details
-- Acknowledge complaints
-- Update complaint status
-- Add resolution information
-- Upload resolution evidence
-- Complete assigned work
-
-### 👨‍💼 Department Head
-
-Department Heads can:
-
-- Monitor department complaints
-- View escalated complaints
-- Handle acknowledgement deadline escalations
-- Handle resolution deadline escalations
-- Monitor department performance
-- Review analytics
-
-### 🛡️ Administrator
-
-Administrators can:
-
-- Manage users
-- Manage departments
-- Monitor complaints
-- Configure system settings
-- View analytics
-- View audit logs
-- Monitor escalations
-- Manage priority and deadline configurations
-
----
-
-## 📂 Project Structure
-
-```text
-CivicAI/
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── main.py
-│   │   └── ...
-│   │
-│   ├── tests/
-│   ├── seed.py
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── Dockerfile
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── hooks/
-│   │   └── ...
-│   │
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── tailwind.config.js
-│   └── Dockerfile
-│
-├── docker-compose.yml
-├── README.md
-└── .gitignore
-```
-
----
-
-## ⚙️ Installation
-
-### Prerequisites
-
-Install the following before running the project:
-
-- Python 3.13
-- Node.js
-- npm
-- Git
-- VS Code
-
----
-
-### 1. Clone the Repository
-
-```powershell
-git clone https://github.com/JyosnaDastagiri/CivicAI.git
-cd CivicAI
-```
-
----
-
-### 2. Backend Setup
-
-Open a terminal in the project directory.
-
-```powershell
+# Backend
 cd backend
-```
-
-Create a Python virtual environment:
-
-```powershell
 python -m venv venv
-```
-
-Activate the virtual environment:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Install the backend dependencies:
-
-```powershell
+source venv/bin/activate            # Windows: .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-```
-
----
-
-### 3. Configure Environment Variables
-
-Create the environment file:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-The application can run in Demo AI Mode without a Gemini API key.
-
-For Live AI Mode, configure the Gemini API key in `.env`.
-
-Example:
-
-```env
-AI_MODE=demo
-GEMINI_API_KEY=
-```
-
-For Gemini-based AI analysis:
-
-```env
-AI_MODE=live
-GEMINI_API_KEY=your_api_key_here
-```
-
-Do not commit `.env` or API keys to GitHub.
-
----
-
-### 4. Seed the Database
-
-Run:
-
-```powershell
-python seed.py
-```
-
-The seed script creates demo data including:
-
-- Users
-- Departments
-- Officers
-- Department Heads
-- Sample complaints
-- Roles
-- Initial system data
-
----
-
-### 5. Start the Backend
-
-Run:
-
-```powershell
+cp .env.example .env                # Windows: Copy-Item .env.example .env
+python seed.py                      # optional demo data
 uvicorn app.main:app --reload --port 8000
 ```
 
-The backend will run at:
+In a second terminal:
 
-```text
-http://localhost:8000
-```
-
-FastAPI Swagger documentation:
-
-```text
-http://localhost:8000/docs
-```
-
----
-
-### 6. Frontend Setup
-
-Open a second terminal.
-
-Navigate to the frontend:
-
-```powershell
+```bash
 cd frontend
-```
-
-Install dependencies:
-
-```powershell
 npm install
-```
-
-Start the development server:
-
-```powershell
 npm run dev
 ```
 
-The frontend will normally be available at:
+Open <http://localhost:5173>. API documentation is at <http://localhost:8000/docs>.
 
-```text
-http://localhost:5173
+Demo accounts, all with the password `Demo@123`. Do not load them on a public server.
+
+| Role | Email |
+|---|---|
+| Citizen | citizen@civicai.demo |
+| Officer | roads.officer@civicai.demo |
+| Department head | roads.head@civicai.demo |
+| Administrator | admin@civicai.demo |
+
+`docker compose up --build` starts the same app with PostgreSQL. This configuration was reviewed but has not been run since the latest changes.
+
+## Configuration
+
+Set these in `backend/.env`. Never commit that file.
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `JWT_SECRET` | Signs logins. **Set a long random value.** | placeholder |
+| `USE_SQLITE`, `SQLITE_PATH` | Use SQLite, and its file | `true`, `./civicai.db` |
+| `DATABASE_URL` | PostgreSQL address when `USE_SQLITE=false` | local server |
+| `AI_MODE` | `demo` or `live` | `demo` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Needed for live mode | empty key |
+| `STORAGE_PROVIDER`, `LOCAL_UPLOAD_DIR` | `local` or `supabase`, and the local folder | `local`, `../uploads` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` | Supabase storage | empty |
+| `CORS_ORIGINS` | Sites allowed to call the API | localhost |
+
+Deadlines, duplicate limits, priority weights and the early-warning threshold start from `.env` or built-in values. An administrator
+can change them under **System settings**. In live mode, complaint text and photos are sent to Google.
+
+For the frontend, `VITE_API_BASE_URL` sets the API address of a build, and `VITE_PROXY_TARGET` sets where the development server sends API calls.
+
+## API
+
+Interactive documentation: `/docs`. Send `Authorization: Bearer <token>` with every call except register and login. Responses have the
+form `{ "success", "message", "data" }`.
+
+| Area | Endpoints |
+|---|---|
+| Accounts | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` |
+| Complaints | `GET, POST /api/complaints`; `GET, PUT, DELETE /api/complaints/{id}` |
+| Workflow, under `/api/complaints/{id}` | `POST /assign`, `/reassign`, `/acknowledge`, `/status`, `/resolve`, `/close`, `/reopen` |
+| Details, under `/api/complaints/{id}` | `GET /assignment`, `/assignable-officers`, `/duplicates`, `/priority`, `/risk-explanation`, `/escalations`, `/resolution` |
+| Assistance | `POST /api/ai/analyze-image`, `POST /api/ai/generate-complaint`, `POST /api/uploads/image` |
+| Escalations | `GET /api/escalations`, `POST /api/escalations/{id}/acknowledge` |
+| Dashboards | `GET /api/dashboard/{citizen,officer,department,admin}` |
+| Analytics | `GET /api/analytics/{complaints,departments,status,priority,escalations,wards,locations,equity,sla-risk}`, `POST /api/analytics/sla-risk/retrain` |
+| Notifications | `GET /api/notifications`, `POST /api/notifications/{id}/read` |
+| Administration | `/api/admin/users`, `/api/admin/departments`, `/api/settings`, `GET /api/audit-logs` |
+
+## Model training and experiments
+
+**In the app.** The risk model trains at startup, every six hours, and when an administrator selects **Retrain model**. Until there is
+enough finished work, it uses simpler estimates and says so.
+
+**Research pipeline.** From the repository root:
+
+```bash
+pip install -r backend/requirements.txt -r requirements-ml.txt
+python -m ml.download_nyc311 --borough QUEENS --out data/nyc311_queens.csv.gz
+python -m ml.run_research --data data/nyc311_queens.csv.gz --out results/queens
 ```
 
----
+Use `--borough BROOKLYN` for the second borough. `python -m ml.run_research --synthetic --out results/synthetic` checks that the pipeline
+runs; its numbers are not results.
 
-## 🚀 Usage
+Method in short:
 
-### Step 1 – Citizen Login
+- Data is split by time. Features use only what was known when the complaint was made, and a label is used only once its outcome could be observed.
+- The target is the 75th percentile of earlier resolution times for the complaint type. It is not an official deadline.
+- Each model is compared with simple baselines. Reports cover precision, recall, F1, confusion matrices, calibration, ablation, fairness and SHAP.
+- Semi-synthetic and synthetic experiments are labelled and kept separate from real results.
 
-Login using the demo citizen account.
+[EXPERIMENTAL_DESIGN.md](EXPERIMENTAL_DESIGN.md) has the full protocol. Use [research_results/](research_results/) in papers: the older
+`results_queens/`, `results.zip` and `results_all.zip` contain a time-window error.
 
-### Step 2 – Create Complaint
+## Testing
 
-The citizen provides:
-
-- Issue image
-- Issue description
-- Location
-
-### Step 3 – AI Analysis
-
-The system analyzes the complaint and identifies:
-
-- Issue category
-- Severity
-- Safety risk
-
-### Step 4 – Complaint Generation
-
-Generative AI creates a structured complaint.
-
-The citizen can review and edit the generated complaint.
-
-### Step 5 – Duplicate Detection
-
-The system compares the complaint with existing reports using:
-
-- TF-IDF
-- Cosine Similarity
-- GPS distance
-- Issue category
-
-### Step 6 – Priority Calculation
-
-A weighted priority score is calculated using contextual factors.
-
-### Step 7 – Department Assignment
-
-The complaint is automatically routed to the appropriate department and officer.
-
-### Step 8 – Acknowledgement
-
-The assigned officer must acknowledge the complaint.
-
-The citizen can see the acknowledgement status.
-
-### Step 9 – Resolution
-
-The officer works on the complaint and updates its status.
-
-Resolution evidence can also be added.
-
-### Step 10 – Escalation
-
-If the complaint is not acknowledged or resolved within the configured deadline, the system automatically escalates it to the next authority level.
-
-### Step 11 – Citizen Notification
-
-The citizen receives status updates and can track the complete complaint timeline.
-
----
-
-## 🔔 Acknowledgement Mechanism
-
-CivicAI provides an explicit acknowledgement mechanism between the citizen and authority.
-
-After a complaint is assigned:
-
-```text
-Complaint Created
-       │
-       ▼
-Department Assigned
-       │
-       ▼
-Officer Assigned
-       │
-       ▼
-Acknowledgement Deadline
-       │
-       ├── Officer Acknowledges
-       │          │
-       │          ▼
-       │     Work in Progress
-       │
-       └── Deadline Missed
-                  │
-                  ▼
-          Automatic Escalation
-                  │
-                  ▼
-           Department Head
+```bash
+pytest                              # 67 backend and ML tests, from the repository root
+cd frontend && npm run build        # type check and production build
 ```
 
-The system records:
+The interface was also checked in Chrome: every page for every role at 1440 pixels (light and dark), 768 (light) and 360 (dark), with
+automated accessibility rules (axe), plus a full complaint lifecycle. Automated rules do not replace testing with assistive technology users.
 
-- Assigned officer
-- Assignment time
-- Acknowledgement deadline
-- Acknowledgement time
-- Officer who acknowledged
-- Resolution deadline
+## Limitations
 
-This allows the citizen to verify that the complaint has actually been received by the responsible authority.
+- The research data is from New York. No Indian ward data was available, and demo wards are illustrative.
+- There is no labelled photo set, so image classification and repair verification have not been evaluated.
+- Counting distinct residents stops one person inflating a complaint. It does not stop one person with many accounts.
+- A reporting drop is a prompt to check, not proof of under-reporting.
+- PostgreSQL, Docker and live Gemini mode were not tested with the latest changes.
+- There is no login rate limit, password reset or database migration tool yet. These are needed before public use.
+- Maps load from OpenStreetMap, so they need an internet connection.
 
----
+## Future scope
 
-## ⏱️ Automatic Escalation
-
-CivicAI monitors complaint deadlines using a background scheduler.
-
-### Acknowledgement Escalation
-
-If an officer does not acknowledge a complaint within the configured acknowledgement deadline:
-
-```text
-Officer
-   │
-   │ No acknowledgement
-   ▼
-Deadline Exceeded
-   │
-   ▼
-Automatic Escalation
-   │
-   ▼
-Department Head
-```
-
-### Resolution Escalation
-
-If a complaint is acknowledged but not resolved within the configured resolution deadline:
-
-```text
-Officer
-   │
-   │ Resolution deadline exceeded
-   ▼
-Automatic Escalation
-   │
-   ▼
-Higher Authority
-```
-
-The escalation is recorded in the audit trail and notifications are generated for the relevant users.
-
----
-
-## 🗺️ Location and Maps
-
-CivicAI uses location information for:
-
-- Complaint mapping
-- Geographic duplicate validation
-- Distance calculation
-- Issue visualization
-- Authority monitoring
-
-The frontend uses:
-
-- Leaflet
-- OpenStreetMap
-
-Geographic distance is calculated using the Haversine approach.
-
-The location information is stored with the complaint so that authorities can understand where the civic issue occurred.
-
----
-
-## 🧾 Audit Trail
-
-Important complaint actions are recorded in the system.
-
-Examples include:
-
-- Complaint creation
-- AI analysis
-- Complaint generation
-- Duplicate analysis
-- Priority calculation
-- Department assignment
-- Officer assignment
-- Acknowledgement
-- Status changes
-- Escalation
-- Resolution
-- Notifications
-
-This provides a traceable history of the complaint lifecycle.
-
----
-
-## 🧪 Testing
-
-The backend includes automated tests covering important system functionality.
-
-Run the tests using:
-
-```powershell
-pytest
-```
-
-The project was designed with automated testing for:
-
-- Authentication
-- Complaint creation
-- AI analysis
-- Duplicate detection
-- Priority scoring
-- Department routing
-- Acknowledgement workflow
-- Escalation
-- Resolution workflow
-- API behavior
-
-The current project test suite contains **18 tests**.
-
----
-
-## 🔑 Demo Credentials
-
-### Citizen
-
-```text
-Email: citizen@civicai.demo
-Password: Demo@123
-```
-
-Other demo users are created through the database seed script.
-
-The seeded environment includes users representing:
-
-- Citizens
-- Officers
-- Department Heads
-- Administrators
-
----
-
-## 📊 Project Status
-
-### Implemented
-
-- ✅ Citizen registration and login
-- ✅ JWT authentication
-- ✅ Role-Based Access Control
-- ✅ Civic issue reporting
-- ✅ Image and description submission
-- ✅ AI-assisted issue analysis
-- ✅ Demo AI Mode
-- ✅ Gemini Live AI Mode
-- ✅ AI complaint generation
-- ✅ Complaint review and editing
-- ✅ TF-IDF duplicate detection
-- ✅ Cosine Similarity
-- ✅ GPS-based duplicate validation
-- ✅ Context-aware priority scoring
-- ✅ Automatic department assignment
-- ✅ Officer assignment
-- ✅ Complaint acknowledgement
-- ✅ Deadline monitoring
-- ✅ Automatic escalation
-- ✅ Resolution tracking
-- ✅ Resolution evidence
-- ✅ Citizen notifications
-- ✅ Complaint timeline
-- ✅ Audit trail
-- ✅ Analytics dashboards
-- ✅ Map-based visualization
-- ✅ Configurable system settings
-- ✅ Automated backend tests
-- ✅ React frontend
-- ✅ FastAPI backend
-- ✅ SQLite local/demo database
-- ✅ PostgreSQL support
-
----
-
-## ⚠️ Limitations
-
-- The Demo AI mode uses deterministic rule-based analysis and is intended for offline development and demonstration.
-- Live AI analysis requires a Gemini API key.
-- The project does not directly connect to real municipal or government systems.
-- Department and authority workflows are modeled internally using role-based accounts.
-- Real-world government integration would require access to official APIs and authentication mechanisms.
-- AI-generated results should be reviewed before being treated as authoritative.
-- Location accuracy depends on the location information supplied through the application.
-- The system is intended as an academic/prototype implementation rather than a production municipal deployment.
-
----
-
-## 🔮 Future Scope
-
-Possible future enhancements include:
-
-- Integration with official municipal APIs
-- Real-time government department integration
-- More advanced geospatial analytics
-- Larger civic issue datasets
-- Improved computer vision models
-- Multilingual complaint generation
-- Voice-based complaint submission
-- Mobile application
+- A pilot with a municipal partner, using real ward boundaries and complaint history
+- A consented, labelled photo set to evaluate image analysis and before-and-after repair checks
+- Complaint entry by voice and in Indian languages
+- A test of whether explanations improve officers' decisions
 - SMS and email notifications
-- Predictive civic issue analysis
-- Heatmap-based civic issue monitoring
-- Historical trend analysis
-- Integration with smart-city infrastructure
-
----
-
-## 🧠 Academic Positioning
-
-CivicAI focuses on the **integration of multiple practical AI and software engineering techniques into one complete civic issue management workflow**.
-
-The project combines:
-
-```text
-AI Issue Analysis
-        +
-Generative AI
-        +
-TF-IDF
-        +
-Cosine Similarity
-        +
-Geospatial Validation
-        +
-Weighted Priority Scoring
-        +
-Automatic Routing
-        +
-Acknowledgement Tracking
-        +
-Deadline Monitoring
-        +
-Escalation
-        +
-Resolution Management
-```
-
-The primary contribution is the implementation of a lightweight, practical, and traceable end-to-end civic complaint management system rather than the proposal of a new standalone machine-learning algorithm.
-
----
-
-
-
+- Login rate limits, password reset and versioned database migrations
