@@ -186,7 +186,7 @@ def main(argv=None):
             raise SystemExit("input does not match the pinned version")
         out.mkdir(parents=True, exist_ok=True)
         r = {"year": a.year, "channels": a.channels, "seed": SEED, "sha256": SHA256, "commit": COMMIT, **run(weekly(load(a.data), a.year, a.channels))}
-        (out / f"run_{a.year}_{a.channels}.json").write_text(json.dumps(r, indent=2, default=float))
+        project_path(out / f"run_{a.year}_{a.channels}.json").write_text(json.dumps(r, indent=2, default=float))
     if a.report:
         report(out)
 

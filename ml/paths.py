@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = os.path.realpath(Path(__file__).parents[1])
 
 
-def project_path(name: str) -> Path:
+def project_path(name: str | Path) -> Path:
     path = os.path.realpath(name)
     if not path.startswith(ROOT + os.sep):
         raise SystemExit(f"{name} is outside the project folder {ROOT}")

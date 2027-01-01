@@ -201,7 +201,7 @@ def test(args, chosen: str) -> dict:
         r = {"method": label, "cutoff": cut, "alerts_per_week_2025": m.alerts_per_week(now, cut), "chance_level": m.detect(now, cut, 0.0, 1)[-1].mean()}
         for q in DROPS:
             h = m.detect(now, cut, q, 10); r[f"detected_{int(q * 100)}pct_in_4_weeks"] = h[-1].mean()
-            if q == 0.5:
+            if np.isclose(q, 0.5):
                 keep[label] = h[-1]; speed.append({"method": label, **{f"within_{i + 1}_weeks": h[i].mean() for i in range(HORIZON)}})
                 for lo, hi in ((0, 5), (5, 10), (10, 20), (20, np.inf)):
                     k = (size >= lo) & (size < hi)
@@ -254,7 +254,7 @@ def main(argv=None):
         print("chosen:", finish_selection(t, out)); print(pd.read_csv(out / "selection_2024.csv").to_string())
     else:
         chosen = json.loads((out / "chosen.json").read_text())["chosen"]
-        (out / f"test_2025_{a.channels}.json").write_text(json.dumps(test(a, chosen), indent=2, default=float)); report(out, chosen)
+        project_path(out / f"test_2025_{a.channels}.json").write_text(json.dumps(test(a, chosen), indent=2, default=float)); report(out, chosen)
 
 
 if __name__ == "__main__":
