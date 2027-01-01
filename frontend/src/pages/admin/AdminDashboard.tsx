@@ -1,25 +1,26 @@
-import React, { useEffect, useState } from "react";
-import { FileText, Inbox, CheckCircle2, AlertOctagon, ArrowUpRight, Copy } from "lucide-react";
-import { StatCard } from "../../components/StatCard";
-import { LoadingState } from "../../components/LoadingState";
+import React from "react";
+import { AlertOctagon, ArrowUpRight, CheckCircle2, Copy, FileText, Inbox } from "lucide-react";
 import { getAdminDashboard } from "../../services/dashboard";
+import { useAsync } from "../../hooks/useAsync";
+import { ErrorState, PageHeader, Skeleton, StatCard } from "../../components/ui";
+import { MapCard } from "../ComplaintsPage";
 
 export const AdminDashboard: React.FC = () => {
-  const [data, setData] = useState<any>(null);
-  useEffect(() => { getAdminDashboard().then(setData); }, []);
-  if (!data) return <LoadingState />;
-
+  const { data, error, reload } = useAsync<any>(getAdminDashboard);
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Skeleton variant="cards" />;
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-800">Admin Dashboard</h1>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard label="Total Complaints" value={data.totalComplaints} icon={<FileText className="w-8 h-8" />} />
-        <StatCard label="Open" value={data.openComplaints} icon={<Inbox className="w-8 h-8" />} accent="text-amber-600" />
-        <StatCard label="Resolved" value={data.resolvedComplaints} icon={<CheckCircle2 className="w-8 h-8" />} accent="text-green-600" />
-        <StatCard label="Critical" value={data.criticalComplaints} icon={<AlertOctagon className="w-8 h-8" />} accent="text-red-600" />
-        <StatCard label="Escalated" value={data.escalatedComplaints} icon={<ArrowUpRight className="w-8 h-8" />} accent="text-red-600" />
-        <StatCard label="Duplicates" value={data.duplicateComplaints} icon={<Copy className="w-8 h-8" />} accent="text-slate-500" />
+    <>
+      <PageHeader title="Dashboard" description="All departments." />
+      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+        <StatCard label="Complaints" value={data.totalComplaints} icon={<FileText className="h-5 w-5" />} to="/admin/complaints" />
+        <StatCard label="Open" value={data.openComplaints} icon={<Inbox className="h-5 w-5" />} tone="warn" to="/admin/complaints?view=open" />
+        <StatCard label="Resolved" value={data.resolvedComplaints} icon={<CheckCircle2 className="h-5 w-5" />} tone="good" to="/admin/complaints?view=resolved" />
+        <StatCard label="Critical" value={data.criticalComplaints} icon={<AlertOctagon className="h-5 w-5" />} tone="bad" to="/admin/complaints?view=critical" />
+        <StatCard label="Escalated" value={data.escalatedComplaints} icon={<ArrowUpRight className="h-5 w-5" />} tone="bad" to="/admin/escalations" />
+        <StatCard label="Possible duplicates" value={data.duplicateComplaints} icon={<Copy className="h-5 w-5" />} />
       </div>
-    </div>
+      <MapCard />
+    </>
   );
 };

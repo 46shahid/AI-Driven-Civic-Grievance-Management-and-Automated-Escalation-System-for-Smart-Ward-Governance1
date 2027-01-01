@@ -134,7 +134,7 @@ class DemoAIService(AIService):
             "category": category,
             "severity": severity,
             "safetyRisk": safety_risk,
-            "description": f"{category} detected from the uploaded image and description.",
+            "description": f"{category}, suggested from keywords in the description. The image was not examined.",
             "confidence": confidence,  # heuristic score of the rule-based baseline, not a model probability
             "method": "keyword-rules",
             "provider": self.provider_name,

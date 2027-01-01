@@ -1,91 +1,75 @@
-import React, { useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
-import { listUsers, createUser, listDepartments, updateUser } from "../../services/admin";
-import type { User, Department } from "../../types";
-import { LoadingState } from "../../components/LoadingState";
-import { useToast } from "../../context/ToastContext";
+import React, { useState } from "react";
+import { Plus } from "lucide-react";
+import { createUser, listDepartments, listUsers, updateUser } from "../../services/admin";
 import { apiErrorMessage } from "../../services/api";
+import type { User } from "../../types";
+import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { useAsync } from "../../hooks/useAsync";
+import { ROLE } from "../../layouts/AppLayout";
+import { Badge } from "../../components/StatusBadge";
+import { Card, ConfirmDialog, ErrorState, Field, PageHeader, Skeleton } from "../../components/ui";
+
+const BLANK = { name: "", email: "", password: "", role: "OFFICER", department_id: "" };
 
 export const UsersPage: React.FC = () => {
-  const [users, setUsers] = useState<User[] | null>(null);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "OFFICER", department_id: "" });
+  const me = useAuth().user!;
+  const { data, error, reload } = useAsync(async () => {
+    const [users, departments] = await Promise.all([listUsers(), listDepartments()]);
+    return { users, departments };
+  });
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState(BLANK);
+  const [busy, setBusy] = useState(false);
+  const [disabling, setDisabling] = useState<User | null>(null);
   const { showToast } = useToast();
-
-  const load = () => listUsers().then(setUsers);
-  useEffect(() => {
-    load();
-    listDepartments().then(setDepartments);
-  }, []);
-
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Skeleton />;
+  const set = (k: keyof typeof BLANK) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const run = async (work: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try { await work(); showToast(done, "success"); await reload(); return true; }
+    catch (err) { showToast(apiErrorMessage(err), "error"); return false; } finally { setBusy(false); }
+  };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      await createUser({ ...form, department_id: form.department_id ? Number(form.department_id) : null });
-      showToast("User created", "success");
-      setShowForm(false);
-      setForm({ name: "", email: "", password: "", role: "OFFICER", department_id: "" });
-      load();
-    } catch (err) { showToast(apiErrorMessage(err), "error"); }
+    if (await run(() => createUser({ ...form, department_id: form.department_id ? Number(form.department_id) : null }), "User created")) { setForm(BLANK); setAdding(false); }
   };
-
-  const toggleActive = async (u: User) => {
-    await updateUser(u.id, { is_active: !u.is_active });
-    load();
-  };
-
-  if (!users) return <LoadingState />;
+  const staff = form.role === "OFFICER" || form.role === "DEPARTMENT_HEAD";
+  const department = (u: User) => data.departments.find((d) => d.id === u.department_id)?.name;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-slate-800">Users</h1>
-        <button className="btn-primary" onClick={() => setShowForm((s) => !s)}><UserPlus className="w-4 h-4" /> Add User</button>
-      </div>
-
-      {showForm && (
-        <form onSubmit={submit} className="card grid grid-cols-2 gap-3">
-          <input className="input" placeholder="Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input className="input" placeholder="Email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <input className="input" placeholder="Password" type="password" required minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            <option value="OFFICER">Officer</option>
-            <option value="DEPARTMENT_HEAD">Department Head</option>
-            <option value="ADMIN">Admin</option>
-            <option value="CITIZEN">Citizen</option>
-          </select>
-          <select className="input col-span-2" value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })}>
-            <option value="">No department</option>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-          <button className="btn-primary col-span-2" type="submit">Create User</button>
-        </form>
+    <>
+      <PageHeader title="Users" description="Officers, department heads, administrators and citizens." actions={<button className="btn-primary" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus className="h-4 w-4" /> Add user</button>} />
+      {adding && (
+        <Card title="New user" className="mb-6">
+          <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+            <Field label="Full name"><input className="input" required value={form.name} onChange={set("name")} autoComplete="off" /></Field>
+            <Field label="Email"><input className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="off" /></Field>
+            <Field label="Temporary password" hint="At least 6 characters"><input className="input" type="password" required minLength={6} value={form.password} onChange={set("password")} autoComplete="new-password" /></Field>
+            <Field label="Role"><select className="input" value={form.role} onChange={set("role")}>{["OFFICER", "DEPARTMENT_HEAD", "ADMIN", "CITIZEN"].map((r) => <option key={r} value={r}>{ROLE[r]}</option>)}</select></Field>
+            <Field label="Department" hint={staff ? "Officers and heads need one to receive complaints." : undefined}><select className="input" required={staff} value={form.department_id} onChange={set("department_id")}><option value="">None</option>{data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+            <div className="flex items-end gap-3 sm:col-span-2"><button className="btn-primary" disabled={busy}>Create user</button><button type="button" className="btn-secondary" onClick={() => setAdding(false)}>Cancel</button></div>
+          </form>
+        </Card>
       )}
-
-      <div className="card overflow-x-auto p-0">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-slate-500 border-b border-slate-100">
-              <th className="py-3 px-4">Name</th><th className="py-3 px-4">Email</th><th className="py-3 px-4">Role</th><th className="py-3 px-4">Active</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id} className="border-b border-slate-50">
-                <td className="py-3 px-4 font-medium">{u.name}</td>
-                <td className="py-3 px-4 text-slate-500">{u.email}</td>
-                <td className="py-3 px-4">{u.role.replace("_", " ")}</td>
-                <td className="py-3 px-4">
-                  <button onClick={() => toggleActive(u)} className={`text-xs rounded-full px-2 py-1 ${u.is_active ? "bg-green-100 text-green-700" : "bg-slate-200 text-slate-500"}`}>
-                    {u.is_active ? "Active" : "Inactive"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="card !p-0">
+        <ul className="divide-y divide-line">
+          {data.users.map((u) => (
+            <li key={u.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5 text-sm">
+              <div className="min-w-0 flex-1 basis-56"><p className="truncate font-medium">{u.name}</p><p className="truncate text-[13px] text-muted">{u.email}</p></div>
+              <div className="basis-52"><p>{ROLE[u.role]}</p>{department(u) && <p className="text-[13px] text-muted">{department(u)}</p>}</div>
+              <Badge tone={u.is_active ? "good" : "neutral"}>{u.is_active ? "Active" : "Disabled"}</Badge>
+              <button className="btn-secondary min-w-[88px]" aria-label={`${u.is_active ? "Disable" : "Enable"} ${u.name}`} disabled={busy || u.id === me.id} title={u.id === me.id ? "You cannot disable your own account" : undefined}
+                onClick={() => (u.is_active ? setDisabling(u) : run(() => updateUser(u.id, { is_active: true }), "User enabled"))}>{u.is_active ? "Disable" : "Enable"}</button>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+      <ConfirmDialog open={!!disabling} title={`Disable ${disabling?.name || ""}?`} confirmLabel="Disable" busy={busy} onClose={() => setDisabling(null)}
+        onConfirm={async () => { await run(() => updateUser(disabling!.id, { is_active: false }), "User disabled"); setDisabling(null); }}>
+        They can no longer sign in. Their open complaints stay assigned to them until you reassign them.
+      </ConfirmDialog>
+    </>
   );
 };

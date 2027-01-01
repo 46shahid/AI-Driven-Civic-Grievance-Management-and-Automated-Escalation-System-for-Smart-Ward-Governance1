@@ -9,7 +9,8 @@ service automatically falls back to local storage instead of crashing.
 """
 from __future__ import annotations
 
-import os
+import logging
+import re
 import uuid
 from pathlib import Path
 
@@ -18,6 +19,7 @@ import httpx
 from app.core.config import get_settings
 
 settings = get_settings()
+logger = logging.getLogger("civicai.storage")
 
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024  # 8 MB
@@ -85,3 +87,18 @@ def save_file(content: bytes, original_filename: str, mime_type: str) -> str:
     with open(dest, "wb") as f:
         f.write(content)
     return f"/uploads/{unique_name}"
+
+
+def delete_file(url: str | None) -> None:
+    """Remove a file this service stored. Any other URL is ignored."""
+    name = (url or "").rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[0-9a-f]{32}\.(jpg|png|webp)", name):
+        return
+    if url == f"/uploads/{name}":
+        (uploads_path() / name).unlink(missing_ok=True)
+    elif settings.SUPABASE_URL and url == f"{settings.SUPABASE_URL}/storage/v1/object/public/{settings.SUPABASE_BUCKET}/{name}":
+        try:
+            httpx.delete(f"{settings.SUPABASE_URL}/storage/v1/object/{settings.SUPABASE_BUCKET}/{name}",
+                         headers={"Authorization": f"Bearer {settings.SUPABASE_SERVICE_KEY}"}, timeout=15).raise_for_status()
+        except httpx.HTTPError:
+            logger.warning("Could not delete stored file %s", name)

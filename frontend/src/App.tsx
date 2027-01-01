@@ -1,85 +1,84 @@
-import React from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import React, { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { ProtectedRoute } from "./layouts/ProtectedRoute";
 import { AppLayout } from "./layouts/AppLayout";
 import { ROLE_HOME } from "./utils/roleHome";
+import type { UserRole } from "./types";
+import { LandingPage } from "./pages/LandingPage";
 
-import { LoginPage } from "./pages/auth/LoginPage";
-import { RegisterPage } from "./pages/auth/RegisterPage";
+/** Each page is its own download, so maps and charts load only where they are used. */
+const page = (load: () => Promise<Record<string, unknown>>, name: string) =>
+  lazy(async () => ({ default: (await load())[name] as React.ComponentType<any> }));
 
-import { CitizenDashboard } from "./pages/citizen/CitizenDashboard";
-import { ComplaintsListPage } from "./pages/citizen/ComplaintsListPage";
-import { NewComplaintPage } from "./pages/citizen/NewComplaintPage";
-import { ComplaintDetailPage } from "./pages/citizen/ComplaintDetailPage";
-import { NotificationsPage } from "./pages/citizen/NotificationsPage";
-import { ProfilePage } from "./pages/citizen/ProfilePage";
+const LoginPage = page(() => import("./pages/auth/LoginPage"), "LoginPage");
+const RegisterPage = page(() => import("./pages/auth/RegisterPage"), "RegisterPage");
+const CitizenDashboard = page(() => import("./pages/citizen/CitizenDashboard"), "CitizenDashboard");
+const ComplaintsPage = page(() => import("./pages/ComplaintsPage"), "ComplaintsPage");
+const NewComplaintPage = page(() => import("./pages/citizen/NewComplaintPage"), "NewComplaintPage");
+const ComplaintDetailPage = page(() => import("./pages/ComplaintDetailPage"), "ComplaintDetailPage");
+const NotificationsPage = page(() => import("./pages/NotificationsPage"), "NotificationsPage");
+const ProfilePage = page(() => import("./pages/ProfilePage"), "ProfilePage");
+const OfficerDashboard = page(() => import("./pages/officer/OfficerDashboard"), "OfficerDashboard");
+const HeadDashboard = page(() => import("./pages/head/HeadDashboard"), "HeadDashboard");
+const EscalationsPage = page(() => import("./pages/EscalationsPage"), "EscalationsPage");
+const AnalyticsPage = page(() => import("./pages/AnalyticsPage"), "AnalyticsPage");
+const EquityPage = page(() => import("./pages/EquityPage"), "EquityPage");
+const AdminDashboard = page(() => import("./pages/admin/AdminDashboard"), "AdminDashboard");
+const UsersPage = page(() => import("./pages/admin/UsersPage"), "UsersPage");
+const DepartmentsPage = page(() => import("./pages/admin/DepartmentsPage"), "DepartmentsPage");
+const SettingsPage = page(() => import("./pages/admin/SettingsPage"), "SettingsPage");
+const AuditLogsPage = page(() => import("./pages/admin/AuditLogsPage"), "AuditLogsPage");
 
-import { OfficerDashboard } from "./pages/officer/OfficerDashboard";
-import { OfficerComplaintsPage } from "./pages/officer/OfficerComplaintsPage";
-import { OfficerComplaintDetailPage } from "./pages/officer/OfficerComplaintDetailPage";
-
-import { HeadDashboard } from "./pages/head/HeadDashboard";
-import { HeadComplaintsPage } from "./pages/head/HeadComplaintsPage";
-import { HeadEscalationsPage } from "./pages/head/HeadEscalationsPage";
-import { HeadAnalyticsPage } from "./pages/head/HeadAnalyticsPage";
-
-import { AdminDashboard } from "./pages/admin/AdminDashboard";
-import { UsersPage } from "./pages/admin/UsersPage";
-import { DepartmentsPage } from "./pages/admin/DepartmentsPage";
-import { AdminComplaintsPage } from "./pages/admin/AdminComplaintsPage";
-import { AdminEscalationsPage } from "./pages/admin/AdminEscalationsPage";
-import { AdminAnalyticsPage } from "./pages/admin/AdminAnalyticsPage";
-import { SettingsPage } from "./pages/admin/SettingsPage";
-import { AuditLogsPage } from "./pages/admin/AuditLogsPage";
-
-const HomeRedirect: React.FC = () => {
+const Home: React.FC = () => {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={ROLE_HOME[user.role]} replace />;
+  return user ? <Navigate to={ROLE_HOME[user.role]} replace /> : <LandingPage />;
 };
+
+const only = (role: UserRole, el: React.ReactNode) => <ProtectedRoute roles={[role]}>{el}</ProtectedRoute>;
 
 const App: React.FC = () => (
   <BrowserRouter>
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/" element={<HomeRedirect />} />
+    <Suspense fallback={null}>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
 
-      <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-        {/* Citizen */}
-        <Route path="/dashboard" element={<ProtectedRoute roles={["CITIZEN"]}><CitizenDashboard /></ProtectedRoute>} />
-        <Route path="/complaints" element={<ProtectedRoute roles={["CITIZEN"]}><ComplaintsListPage /></ProtectedRoute>} />
-        <Route path="/complaints/new" element={<ProtectedRoute roles={["CITIZEN"]}><NewComplaintPage /></ProtectedRoute>} />
-        <Route path="/complaints/:id" element={<ComplaintDetailPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/profile" element={<ProtectedRoute roles={["CITIZEN"]}><ProfilePage /></ProtectedRoute>} />
+        <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/complaints/:id" element={<ComplaintDetailPage />} />
 
-        {/* Officer */}
-        <Route path="/officer/dashboard" element={<ProtectedRoute roles={["OFFICER"]}><OfficerDashboard /></ProtectedRoute>} />
-        <Route path="/officer/complaints" element={<ProtectedRoute roles={["OFFICER"]}><OfficerComplaintsPage /></ProtectedRoute>} />
-        <Route path="/officer/complaints/:id" element={<ProtectedRoute roles={["OFFICER"]}><OfficerComplaintDetailPage /></ProtectedRoute>} />
+          <Route path="/dashboard" element={only("CITIZEN", <CitizenDashboard />)} />
+          <Route path="/complaints" element={only("CITIZEN", <ComplaintsPage />)} />
+          <Route path="/complaints/new" element={only("CITIZEN", <NewComplaintPage />)} />
 
-        {/* Department Head */}
-        <Route path="/head/dashboard" element={<ProtectedRoute roles={["DEPARTMENT_HEAD"]}><HeadDashboard /></ProtectedRoute>} />
-        <Route path="/head/complaints" element={<ProtectedRoute roles={["DEPARTMENT_HEAD"]}><HeadComplaintsPage /></ProtectedRoute>} />
-        <Route path="/head/escalations" element={<ProtectedRoute roles={["DEPARTMENT_HEAD"]}><HeadEscalationsPage /></ProtectedRoute>} />
-        <Route path="/head/analytics" element={<ProtectedRoute roles={["DEPARTMENT_HEAD"]}><HeadAnalyticsPage /></ProtectedRoute>} />
+          <Route path="/officer/dashboard" element={only("OFFICER", <OfficerDashboard />)} />
+          <Route path="/officer/complaints" element={only("OFFICER", <ComplaintsPage />)} />
+          <Route path="/officer/complaints/:id" element={only("OFFICER", <ComplaintDetailPage />)} />
 
-        {/* Admin */}
-        <Route path="/admin/dashboard" element={<ProtectedRoute roles={["ADMIN"]}><AdminDashboard /></ProtectedRoute>} />
-        <Route path="/admin/users" element={<ProtectedRoute roles={["ADMIN"]}><UsersPage /></ProtectedRoute>} />
-        <Route path="/admin/departments" element={<ProtectedRoute roles={["ADMIN"]}><DepartmentsPage /></ProtectedRoute>} />
-        <Route path="/admin/complaints" element={<ProtectedRoute roles={["ADMIN"]}><AdminComplaintsPage /></ProtectedRoute>} />
-        <Route path="/admin/escalations" element={<ProtectedRoute roles={["ADMIN"]}><AdminEscalationsPage /></ProtectedRoute>} />
-        <Route path="/admin/analytics" element={<ProtectedRoute roles={["ADMIN"]}><AdminAnalyticsPage /></ProtectedRoute>} />
-        <Route path="/admin/settings" element={<ProtectedRoute roles={["ADMIN"]}><SettingsPage /></ProtectedRoute>} />
-        <Route path="/admin/audit-logs" element={<ProtectedRoute roles={["ADMIN"]}><AuditLogsPage /></ProtectedRoute>} />
-      </Route>
+          <Route path="/head/dashboard" element={only("DEPARTMENT_HEAD", <HeadDashboard />)} />
+          <Route path="/head/complaints" element={only("DEPARTMENT_HEAD", <ComplaintsPage />)} />
+          <Route path="/head/escalations" element={only("DEPARTMENT_HEAD", <EscalationsPage />)} />
+          <Route path="/head/analytics" element={only("DEPARTMENT_HEAD", <AnalyticsPage />)} />
+          <Route path="/head/equity" element={only("DEPARTMENT_HEAD", <EquityPage />)} />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+          <Route path="/admin/dashboard" element={only("ADMIN", <AdminDashboard />)} />
+          <Route path="/admin/complaints" element={only("ADMIN", <ComplaintsPage />)} />
+          <Route path="/admin/escalations" element={only("ADMIN", <EscalationsPage />)} />
+          <Route path="/admin/analytics" element={only("ADMIN", <AnalyticsPage />)} />
+          <Route path="/admin/equity" element={only("ADMIN", <EquityPage />)} />
+          <Route path="/admin/users" element={only("ADMIN", <UsersPage />)} />
+          <Route path="/admin/departments" element={only("ADMIN", <DepartmentsPage />)} />
+          <Route path="/admin/settings" element={only("ADMIN", <SettingsPage />)} />
+          <Route path="/admin/audit-logs" element={only("ADMIN", <AuditLogsPage />)} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   </BrowserRouter>
 );
 

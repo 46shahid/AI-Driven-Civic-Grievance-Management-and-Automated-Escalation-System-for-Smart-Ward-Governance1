@@ -1,65 +1,44 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, UserPlus } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { apiErrorMessage } from "../../services/api";
+import { Field } from "../../components/ui";
+import { AuthShell } from "./AuthShell";
 
 export const RegisterPage: React.FC = () => {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setLoading(true); setError("");
     try {
-      await register(name, email, password);
-      showToast("Registration successful!", "success");
+      await register(form.name, form.email, form.password);
+      showToast("Account created", "success");
       navigate("/dashboard");
     } catch (err) {
-      showToast(apiErrorMessage(err), "error");
+      setError(apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md">
-        <div className="flex items-center justify-center gap-2 mb-6">
-          <Building2 className="w-7 h-7 text-civic-600" />
-          <span className="text-xl font-bold text-civic-800">CivicAI</span>
-        </div>
-        <div className="card">
-          <h1 className="text-lg font-semibold text-slate-800 mb-1">Create a citizen account</h1>
-          <p className="text-sm text-slate-500 mb-5">Report civic issues and track their resolution.</p>
-          <form onSubmit={submit} className="space-y-4">
-            <div>
-              <label className="label">Full name</label>
-              <input className="input" required value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div>
-              <label className="label">Email</label>
-              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div>
-              <label className="label">Password</label>
-              <input className="input" type="password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} />
-            </div>
-            <button className="btn-primary w-full" disabled={loading} type="submit">
-              <UserPlus className="w-4 h-4" /> {loading ? "Creating account..." : "Create account"}
-            </button>
-          </form>
-          <p className="text-sm text-slate-500 mt-4 text-center">
-            Already have an account? <Link to="/login" className="text-civic-600 font-medium">Sign in</Link>
-          </p>
-        </div>
-      </div>
-    </div>
+    <AuthShell title="Create your account" description="For residents who want to report and follow civic issues.">
+      <form onSubmit={submit} className="space-y-5">
+        {error && <p role="alert" className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3 text-sm text-bad">{error}</p>}
+        <Field label="Full name"><input className="input" autoComplete="name" required minLength={2} value={form.name} onChange={set("name")} /></Field>
+        <Field label="Email"><input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} /></Field>
+        <Field label="Password" hint="At least 6 characters"><input className="input" type="password" autoComplete="new-password" minLength={6} required value={form.password} onChange={set("password")} /></Field>
+        <button className="btn-primary w-full" disabled={loading} type="submit">{loading ? "Creating account…" : "Create account"}</button>
+      </form>
+      <p className="mt-6 text-sm text-muted">Already registered? <Link to="/login" className="link">Sign in</Link></p>
+    </AuthShell>
   );
 };

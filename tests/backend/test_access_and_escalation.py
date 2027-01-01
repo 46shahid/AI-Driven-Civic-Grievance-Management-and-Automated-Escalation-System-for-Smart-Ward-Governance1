@@ -211,3 +211,18 @@ def test_shapley_values_are_exact():
     f = lambda Z: 2 * Z[:, 0] + Z[:, 1] * Z[:, 2]
     phi, base = sla_risk_service.shapley(f, np.array([1.0, 2.0, 3.0]), np.zeros((4, 3)))
     assert base == pytest.approx(0) and phi == pytest.approx([2, 3, 3])
+
+
+def test_deleting_a_complaint_removes_its_photo_unless_shared(client, people):
+    from app.services.storage_service import delete_file, uploads_path
+    url = _upload(client, people["citizen"], _png(91)).json()["data"]["url"]
+    file = uploads_path() / url.rsplit("/", 1)[-1]
+    first, second = (client.post("/api/complaints", json={**BODY, "image_url": url}, headers=people["citizen"]).json()["data"]["id"] for _ in range(2))
+    client.delete(f"/api/complaints/{first}", headers=people["citizen"])
+    assert file.exists()  # the other complaint still shows it
+    client.delete(f"/api/complaints/{second}", headers=people["citizen"])
+    assert not file.exists()
+    outside = uploads_path().parent / "keep.png"
+    for bad in ("/uploads/../keep.png", "/uploads/keep.png", "https://example.com/" + "a" * 32 + ".png", None):
+        delete_file(bad)
+    assert not outside.exists()

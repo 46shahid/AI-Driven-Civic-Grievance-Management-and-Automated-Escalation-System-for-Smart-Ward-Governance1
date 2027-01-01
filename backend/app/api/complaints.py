@@ -14,6 +14,7 @@ from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_location import ComplaintLocation as Location
 from app.models.complaint_analysis import ComplaintAnalysis
+from app.models.complaint_image import ComplaintImage
 from app.models.priority_analysis import PriorityAnalysis
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
 from app.models.complaint_duplicate import ComplaintDuplicate
@@ -31,6 +32,7 @@ from app.services.assignment_service import assign_complaint
 from app.services.audit_service import log_event
 from app.services.notification_service import notify
 from app.services.settings_service import get_setting_float, ensure_default_settings
+from app.services.storage_service import delete_file
 
 router = APIRouter(prefix="/api/complaints", tags=["complaints"])
 
@@ -222,11 +224,17 @@ def delete_complaint(complaint_id: int, db: Session = Depends(get_db), current_u
     complaint = _complaint_or_404(db, complaint_id)
     if current_user.role == UserRole.CITIZEN and complaint.citizen_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
+    urls = {u for (u,) in db.query(ComplaintImage.storage_url).filter(ComplaintImage.complaint_id == complaint_id)}
+    urls |= {u for (u,) in db.query(Resolution.evidence_url).filter(Resolution.complaint_id == complaint_id) if u}
     # Rows that reference the complaint without an ORM cascade (PostgreSQL enforces these keys)
     db.query(ComplaintDuplicate).filter(or_(ComplaintDuplicate.complaint_id == complaint_id, ComplaintDuplicate.similar_complaint_id == complaint_id)).delete(synchronize_session=False)
     db.query(Notification).filter(Notification.complaint_id == complaint_id).delete(synchronize_session=False)
     db.delete(complaint)
     db.commit()
+    for url in urls:  # the photos go too, unless another complaint still uses the same file
+        if not (db.query(ComplaintImage.id).filter(ComplaintImage.storage_url == url).first()
+                or db.query(Resolution.id).filter(Resolution.evidence_url == url).first()):
+            delete_file(url)
     return ApiResponse(message="Complaint deleted")
 
 
