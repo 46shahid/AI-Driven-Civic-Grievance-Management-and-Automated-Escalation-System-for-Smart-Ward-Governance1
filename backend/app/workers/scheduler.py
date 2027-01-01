@@ -8,22 +8,24 @@ Periodically (SCHEDULER_INTERVAL_MINUTES) checks:
   2. Assignments past their resolution_deadline that are not RESOLVED
      -> auto-escalate to the Department Head with a new deadline.
 
-Duplicate escalation is prevented by checking for an existing OPEN
-escalation of the same reason before creating a new one.
+Duplicate escalation is prevented by an OPEN-escalation check (acknowledgement)
+and by the new deadline that every resolution escalation sets (resolution).
 """
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.database import SessionLocal
 from app.models.complaint import Complaint, ComplaintStatus, Priority
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
 from app.models.escalation import Escalation, EscalationStatus
 from app.models.user import User, UserRole
+from app.services import email_updates
 from app.services.audit_service import log_event
 from app.services.notification_service import notify
 from app.services.settings_service import get_setting_float, ensure_default_settings
@@ -60,7 +62,7 @@ def _has_open_escalation(db: Session, complaint_id: int, reason_snippet: str) ->
 
 
 def check_acknowledgement_deadlines(db: Session) -> int:
-    now = datetime.utcnow()
+    now = utcnow()
     overdue = (
         db.query(ComplaintAssignment)
         .filter(
@@ -124,16 +126,19 @@ def check_acknowledgement_deadlines(db: Session) -> int:
             "Complaint escalated because the acknowledgement deadline was exceeded. It has been forwarded to the Department Head.",
             complaint_id=complaint.id,
         )
+        email_updates.queue(db, complaint, "delayed")
         count += 1
     return count
 
 
 def check_resolution_deadlines(db: Session) -> int:
-    now = datetime.utcnow()
+    now = utcnow()
     overdue = (
         db.query(ComplaintAssignment)
         .filter(
-            ComplaintAssignment.assignment_status == AssignmentStatus.IN_PROGRESS,
+            ComplaintAssignment.assignment_status.in_(
+                [AssignmentStatus.ACKNOWLEDGED, AssignmentStatus.IN_PROGRESS, AssignmentStatus.ESCALATED]),
+            ComplaintAssignment.acknowledged_at.isnot(None),
             ComplaintAssignment.resolution_deadline.isnot(None),
             ComplaintAssignment.resolution_deadline < now,
         )
@@ -141,10 +146,9 @@ def check_resolution_deadlines(db: Session) -> int:
     )
     count = 0
     for assignment in overdue:
-        if _has_open_escalation(db, assignment.complaint_id, "resolution deadline"):
-            continue
+        # Each escalation sets a new deadline, so a passed deadline is always a new miss.
         complaint = db.query(Complaint).filter(Complaint.id == assignment.complaint_id).first()
-        if not complaint or complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED):
+        if not complaint or complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED, ComplaintStatus.REJECTED):
             continue
 
         head = _department_head(db, complaint.department_id) if complaint.department_id else None
@@ -186,6 +190,7 @@ def check_resolution_deadlines(db: Session) -> int:
             "Your complaint's resolution deadline was exceeded and it has been escalated to the Department Head for prioritized action.",
             complaint_id=complaint.id,
         )
+        email_updates.queue(db, complaint, "delayed")
         count += 1
     return count
 
@@ -218,6 +223,16 @@ def run_risk_retrain() -> None:
         db.close()
 
 
+def run_email_updates() -> None:
+    db = SessionLocal()
+    try:
+        email_updates.send_waiting(db)
+    except Exception as exc:  # never kill the scheduler
+        logger.warning("[scheduler] Email updates stopped: %s", type(exc).__name__)
+    finally:
+        db.close()
+
+
 _scheduler: BackgroundScheduler | None = None
 
 
@@ -228,9 +243,16 @@ def start_scheduler(interval_minutes: float) -> BackgroundScheduler:
     _scheduler = BackgroundScheduler()
     _scheduler.add_job(run_escalation_check, "interval", minutes=interval_minutes, id="escalation_check", replace_existing=True)
     _scheduler.add_job(run_risk_retrain, "interval", hours=6, id="sla_risk_retrain", replace_existing=True)
+    _scheduler.add_job(run_email_updates, "interval", minutes=1, id="email_updates", replace_existing=True)
     _scheduler.start()
     logger.info(f"[scheduler] Started escalation scheduler, interval={interval_minutes} minute(s).")
     return _scheduler
+
+
+def set_interval(interval_minutes: float) -> None:
+    """Apply a new check interval to the running scheduler."""
+    if _scheduler and _scheduler.running:
+        _scheduler.reschedule_job("escalation_check", trigger="interval", minutes=interval_minutes)
 
 
 def stop_scheduler() -> None:

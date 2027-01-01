@@ -1,0 +1,7 @@
+model,true_negative,false_positive,false_negative,true_positive
+Historical-rate lookup,7780,23872,1126,11394
+Majority class,31652,0,12520,0
+Logistic regression,15813,15839,3120,9400
+Gradient boosting,18488,13164,3918,8602
+Target-encoded GB (uncalibrated),17558,14094,3217,9303
+Proposed: target-encoded GB + calibration,17023,14629,3037,9483

@@ -1,48 +1,39 @@
-import React, { useEffect, useState } from "react";
-import { PlusCircle, Building2 } from "lucide-react";
-import { listDepartments, createDepartment } from "../../services/admin";
-import type { Department } from "../../types";
-import { LoadingState } from "../../components/LoadingState";
-import { useToast } from "../../context/ToastContext";
+import React, { useState } from "react";
+import { createDepartment, listDepartments } from "../../services/admin";
 import { apiErrorMessage } from "../../services/api";
+import { useToast } from "../../context/ToastContext";
+import { useAsync } from "../../hooks/useAsync";
+import { Card, EmptyState, ErrorState, Field, PageHeader, Skeleton } from "../../components/ui";
 
 export const DepartmentsPage: React.FC = () => {
-  const [departments, setDepartments] = useState<Department[] | null>(null);
+  const { data, error, reload } = useAsync(listDepartments);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
-
-  const load = () => listDepartments().then(setDepartments);
-  useEffect(() => { load(); }, []);
-
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Skeleton />;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      await createDepartment({ name, description });
-      showToast("Department created", "success");
-      setName(""); setDescription("");
-      load();
-    } catch (err) { showToast(apiErrorMessage(err), "error"); }
+    setBusy(true);
+    try { await createDepartment({ name, description }); showToast("Department added", "success"); setName(""); setDescription(""); await reload(); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
   };
-
-  if (!departments) return <LoadingState />;
-
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-slate-800 flex items-center gap-2"><Building2 className="w-5 h-5" /> Departments</h1>
-      <form onSubmit={submit} className="card flex gap-3">
-        <input className="input" placeholder="Department name" required value={name} onChange={(e) => setName(e.target.value)} />
-        <input className="input" placeholder="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
-        <button className="btn-primary shrink-0" type="submit"><PlusCircle className="w-4 h-4" /> Add</button>
-      </form>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {departments.map((d) => (
-          <div key={d.id} className="card">
-            <p className="font-medium text-slate-800">{d.name}</p>
-            <p className="text-sm text-slate-500">{d.description}</p>
-          </div>
-        ))}
+    <>
+      <PageHeader title="Departments" description="Complaints are sent to a department by category." />
+      <Card title="Add a department" className="mb-6">
+        <form onSubmit={submit} className="grid items-end gap-4 sm:grid-cols-[1fr_1.5fr_auto]">
+          <Field label="Name"><input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Description (optional)"><input className="input" value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+          <button type="submit" className="btn-primary" disabled={busy}>Add</button>
+        </form>
+      </Card>
+      <div className="card !p-0">
+        {data.length === 0 ? <EmptyState title="No departments yet" /> : (
+          <ul className="divide-y divide-line">{data.map((d) => <li key={d.id} className="px-5 py-4"><p className="text-sm font-medium">{d.name}</p>{d.description && <p className="mt-0.5 text-sm text-muted">{d.description}</p>}</li>)}</ul>
+        )}
       </div>
-    </div>
+    </>
   );
 };

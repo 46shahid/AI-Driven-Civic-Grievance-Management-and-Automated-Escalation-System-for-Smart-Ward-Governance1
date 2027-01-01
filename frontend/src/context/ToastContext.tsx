@@ -3,41 +3,31 @@ import { CheckCircle2, XCircle, Info, X } from "lucide-react";
 
 type ToastType = "success" | "error" | "info";
 interface Toast { id: number; type: ToastType; message: string; }
-
-interface ToastContextValue {
-  showToast: (message: string, type?: ToastType) => void;
-}
-
-const ToastContext = createContext<ToastContextValue | undefined>(undefined);
+const ToastContext = createContext<{ showToast: (message: string, type?: ToastType) => void } | undefined>(undefined);
+const ICON = {
+  success: <CheckCircle2 aria-hidden className="h-5 w-5 shrink-0 text-good" />,
+  error: <XCircle aria-hidden className="h-5 w-5 shrink-0 text-bad" />,
+  info: <Info aria-hidden className="h-5 w-5 shrink-0 text-brand" />,
+};
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
-
+  const remove = useCallback((id: number) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
   const showToast = useCallback((message: string, type: ToastType = "info") => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);
-  }, []);
-
-  const remove = (id: number) => setToasts((prev) => prev.filter((t) => t.id !== id));
-
-  const iconFor = (type: ToastType) => {
-    if (type === "success") return <CheckCircle2 className="w-5 h-5 text-green-600" />;
-    if (type === "error") return <XCircle className="w-5 h-5 text-red-600" />;
-    return <Info className="w-5 h-5 text-civic-600" />;
-  };
+    setTimeout(() => remove(id), type === "error" ? 8000 : 4500);
+  }, [remove]);
 
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 w-80">
+      <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex flex-col gap-2 sm:left-auto sm:w-96">
         {toasts.map((t) => (
-          <div key={t.id} className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white shadow-md p-3 animate-in fade-in slide-in-from-top-2">
-            {iconFor(t.type)}
-            <p className="text-sm text-slate-700 flex-1">{t.message}</p>
-            <button onClick={() => remove(t.id)} className="text-slate-400 hover:text-slate-600">
-              <X className="w-4 h-4" />
-            </button>
+          <div key={t.id} className="pointer-events-auto flex animate-rise items-start gap-3 rounded-xl border border-line bg-surface p-4 shadow-pop">
+            {ICON[t.type]}
+            <p className="flex-1 text-sm">{t.message}</p>
+            <button onClick={() => remove(t.id)} aria-label="Dismiss message" className="rounded text-muted hover:text-ink"><X className="h-4 w-4" /></button>
           </div>
         ))}
       </div>

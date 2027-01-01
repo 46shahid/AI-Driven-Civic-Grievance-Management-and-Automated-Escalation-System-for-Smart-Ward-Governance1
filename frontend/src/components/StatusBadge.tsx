@@ -1,48 +1,35 @@
 import React from "react";
+import { humanize } from "../utils/format";
 
-const STATUS_STYLES: Record<string, string> = {
-  SUBMITTED: "bg-slate-100 text-slate-700",
-  AI_ANALYZED: "bg-blue-100 text-blue-700",
-  ASSIGNED: "bg-indigo-100 text-indigo-700",
-  ACKNOWLEDGED: "bg-cyan-100 text-cyan-700",
-  IN_PROGRESS: "bg-amber-100 text-amber-700",
-  RESOLVED: "bg-green-100 text-green-700",
-  CLOSED: "bg-slate-200 text-slate-600",
-  ESCALATED: "bg-red-100 text-red-700",
-  REJECTED: "bg-rose-100 text-rose-700",
+const TONE = {
+  neutral: "bg-raised text-muted", brand: "bg-brand/10 text-brand", info: "bg-info/10 text-info",
+  good: "bg-good/10 text-good", warn: "bg-warn/10 text-warn", bad: "bg-bad/10 text-bad",
 };
+export type Tone = keyof typeof TONE;
 
-export const StatusBadge: React.FC<{ status: string }> = ({ status }) => (
-  <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLES[status] || "bg-slate-100 text-slate-700"}`}>
-    {status.replace(/_/g, " ")}
+export const Badge: React.FC<{ tone?: Tone; title?: string; children: React.ReactNode }> = ({ tone = "neutral", title, children }) => (
+  <span title={title} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${TONE[tone]}`}>
+    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{children}
   </span>
 );
 
-const PRIORITY_STYLES: Record<string, string> = {
-  LOW: "bg-slate-100 text-slate-600",
-  MEDIUM: "bg-yellow-100 text-yellow-700",
-  HIGH: "bg-orange-100 text-orange-700",
-  CRITICAL: "bg-red-100 text-red-700",
+const STATUS: Record<string, Tone> = {
+  SUBMITTED: "neutral", AI_ANALYZED: "neutral", ASSIGNED: "brand", ACKNOWLEDGED: "info", IN_PROGRESS: "warn",
+  RESOLVED: "good", CLOSED: "neutral", ESCALATED: "bad", REJECTED: "bad", OPEN: "bad",
 };
+const LABEL: Record<string, string> = { AI_ANALYZED: "Needs officer", SUBMITTED: "Needs officer" };
+export const StatusBadge: React.FC<{ status: string }> = ({ status }) => <Badge tone={STATUS[status]}>{LABEL[status] || humanize(status)}</Badge>;
 
-export const PriorityBadge: React.FC<{ priority: string | null }> = ({ priority }) => {
-  if (!priority) return <span className="text-xs text-slate-400">Pending</span>;
-  return (
-    <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${PRIORITY_STYLES[priority] || "bg-slate-100 text-slate-600"}`}>
-      {priority}
-    </span>
-  );
-};
+const PRIORITY: Record<string, Tone> = { LOW: "neutral", MEDIUM: "info", HIGH: "warn", CRITICAL: "bad" };
+export const PriorityBadge: React.FC<{ priority: string | null }> = ({ priority }) =>
+  priority ? <Badge tone={PRIORITY[priority]}>{humanize(priority)}</Badge> : <span className="text-xs text-muted">Pending</span>;
 
 /** Predicted probability that the complaint misses its service-level target. */
 export const RiskBadge: React.FC<{ risk?: number | null; method?: string | null }> = ({ risk, method }) => {
-  if (risk === null || risk === undefined) return <span className="text-xs text-slate-400">–</span>;
-  const pct = Math.round(risk * 100);
-  const style = risk >= 0.7 ? "bg-red-100 text-red-700" : risk >= 0.4 ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700";
+  if (risk === null || risk === undefined) return <span className="text-xs text-muted">Not scored</span>;
   return (
-    <span title={`Predicted risk of missing the deadline${method ? ` (${method})` : ""}`}
-      className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${style}`}>
-      SLA risk {pct}%
-    </span>
+    <Badge tone={risk >= 0.7 ? "bad" : risk >= 0.4 ? "warn" : "good"} title={`Predicted chance of missing the deadline${method ? ` (${method})` : ""}`}>
+      {Math.round(risk * 100)}% risk
+    </Badge>
   );
 };

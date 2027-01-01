@@ -1,0 +1,4 @@
+comparison,difference_50pct,ci_low,ci_high
+"cusum 50, L=26 minus current weekly rule",0.09009890572390572,0.03122632575757576,0.1466792929292929
+"cusum 50, L=26 minus current rule as in the app (p < 0.01)",0.13231271043771045,0.07571364688552187,0.18793797348484834
+"cusum 50, L=26 [matched on 2025] minus current weekly rule [matched on 2025]",0.18993055555555555,0.12841198442760945,0.25398148148148153

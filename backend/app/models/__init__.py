@@ -14,10 +14,13 @@ from app.models.resolution import Resolution
 from app.models.system_setting import SystemSetting
 from app.models.audit_log import AuditLog
 from app.models.ward import Ward
+from app.models.account_security import AuthAttempt, PasswordReset
+from app.models.queued_email import QueuedEmail
 
 __all__ = [
     "User", "UserRole", "Department", "Complaint", "ComplaintStatus", "Severity", "Priority",
     "ComplaintImage", "ComplaintAnalysis", "ComplaintLocation", "ComplaintDuplicate",
     "PriorityAnalysis", "ComplaintAssignment", "AssignmentStatus", "StatusHistory",
     "Escalation", "EscalationStatus", "Notification", "Resolution", "SystemSetting", "AuditLog", "Ward",
+    "AuthAttempt", "PasswordReset", "QueuedEmail",
 ]

@@ -11,6 +11,10 @@ from app.schemas.user import UserCreateByAdmin, UserUpdate
 from app.schemas.department import DepartmentCreate, DepartmentOut
 from app.schemas.auth import UserOut
 from app.schemas.common import ApiResponse
+from app.services.audit_service import log_event
+from app.services.password_service import create_link
+
+ADMIN_LINK_HOURS = 24
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -40,10 +44,25 @@ def update_user(user_id: int, payload: UserUpdate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="User not found")
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(user, field, value)
+    if payload.is_active is False:
+        user.token_version += 1  # old sessions must not come back if the account is enabled again
     db.commit()
     db.refresh(user)
     picked = _pick_up_waiting(db, user)
     return ApiResponse(data=UserOut.model_validate(user), message="User updated" + (f"; {picked} waiting complaint(s) assigned" if picked else ""))
+
+
+@router.post("/users/{user_id}/reset-link")
+def create_reset_link(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN))):
+    """A one-time link to hand to the user, for installations without email."""
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Enable this account first")
+    link = create_link(db, user, ADMIN_LINK_HOURS * 60, created_by=current_user.id)
+    log_event(db, None, "PASSWORD_RESET_LINK", f"Created a password reset link for user #{user.id}", user_id=current_user.id)
+    return ApiResponse(data={"link": link, "hours": ADMIN_LINK_HOURS}, message="Reset link created")
 
 
 def _pick_up_waiting(db: Session, user: User) -> int:

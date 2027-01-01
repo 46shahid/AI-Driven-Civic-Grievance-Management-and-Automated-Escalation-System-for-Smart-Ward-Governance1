@@ -26,10 +26,12 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from math import factorial
 
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_assignment import ComplaintAssignment
 from app.models.escalation import Escalation, EscalationStatus
@@ -64,6 +66,7 @@ class RiskModel:
     cat_counts: dict = field(default_factory=dict)
     gb: object | None = None
     vocab: dict = field(default_factory=dict)
+    background: np.ndarray | None = None  # reference complaints for explanations
 
     def summary(self) -> dict:
         return {
@@ -83,7 +86,7 @@ _lock = threading.Lock()
 # ---------------------------------------------------------------- labels
 def breach_label(db: Session, c: Complaint, now: datetime | None = None) -> int | None:
     """1 = missed its target (late, deadline-escalated or reopened), 0 = resolved in time, None = not known yet."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     from app.models.status_history import StatusHistory
     if db.query(StatusHistory).filter(StatusHistory.complaint_id == c.id, StatusHistory.status == "COMPLAINT_REOPENED").first():
         return 1  # the citizen said the first fix did not work: the service level was not met
@@ -108,7 +111,7 @@ def breach_label(db: Session, c: Complaint, now: datetime | None = None) -> int 
 
 # ---------------------------------------------------------------- features
 def features(db: Session, c: Complaint) -> dict:
-    t = c.created_at or datetime.utcnow()
+    t = c.created_at or utcnow()
     dept_open = 0
     if c.department_id:
         dept_open = (
@@ -157,7 +160,7 @@ def train(db: Session) -> dict:
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.metrics import roc_auc_score
 
-    now = datetime.utcnow()
+    now = utcnow()
     rows, ys, times = [], [], []
     for c in db.query(Complaint).order_by(Complaint.created_at).all():
         y = breach_label(db, c, now)
@@ -189,6 +192,7 @@ def train(db: Session) -> dict:
         if len(set(y[cut:])) == 2 and len(set(y[:cut])) == 2:
             m.holdout_auc = float(roc_auc_score(y[cut:], mk().fit(X[:cut], y[:cut]).predict_proba(X[cut:])[:, 1]))
         m.gb, m.vocab, m.method = mk().fit(X, y), vocab, "gradient-boosting"
+        m.background = X[np.random.default_rng(42).choice(len(X), min(30, len(X)), replace=False)]
 
     global _model
     with _lock:
@@ -219,6 +223,40 @@ def score(db: Session, c: Complaint) -> tuple[float, str, str]:
     return PRIOR_BREACH_RATE, "prior", "No history yet; using the prior breach rate."
 
 
+def shapley(predict, x: np.ndarray, background: np.ndarray) -> tuple[np.ndarray, float]:
+    """Exact interventional Shapley values (the quantity SHAP estimates) by enumerating all 2^d feature sets.
+
+    Returns (values, base), with base + values.sum() == predict(x).
+    """
+    d = len(x)
+    masks = (np.arange(2 ** d)[:, None] >> np.arange(d)) & 1 == 1
+    grid = np.where(masks[:, None, :], x, background[None])
+    v = predict(grid.reshape(-1, d)).reshape(len(masks), len(background)).mean(1)
+    size = masks.sum(1)
+    weight = np.array([factorial(s) * factorial(d - s - 1) / factorial(d) for s in range(d)])
+    phi = np.zeros(d)
+    for j in range(d):
+        without = np.flatnonzero(~masks[:, j])
+        phi[j] = (weight[size[without]] * (v[without | (1 << j)] - v[without])).sum()
+    return phi, float(v[0])
+
+
+def explain(db: Session, c: Complaint) -> dict:
+    """Why the model gives this complaint its risk, in probability points against an average past complaint."""
+    m = _model
+    risk, method, note = score(db, c)
+    out = {"risk": round(risk, 4), "method": method, "note": note, "baseline": None, "contributions": []}
+    if m.gb is None or m.background is None:
+        return out
+    f = features(db, c)
+    phi, base = shapley(lambda Z: m.gb.predict_proba(Z)[:, 1], _encode([f], m.vocab)[0], m.background)
+    cols = CAT_COLS + NUM_COLS
+    out["baseline"] = round(base, 4)
+    out["contributions"] = [{"feature": cols[i], "value": f[cols[i]], "effect": round(float(phi[i]), 4)}
+                            for i in np.argsort(-np.abs(phi))]
+    return out
+
+
 def apply_risk(db: Session, c: Complaint) -> float:
     """Score a new complaint, store the result and raise an early warning if needed."""
     from app.services.settings_service import get_setting, get_setting_float
@@ -244,7 +282,7 @@ def apply_risk(db: Session, c: Complaint) -> float:
         complaint_id=c.id, to_user_id=head.id if head else None,
         reason=f"{EARLY_WARNING_TAG}: predicted risk {risk:.0%} of missing the service target "
                f"(threshold {threshold:.0%}). {note}",
-        escalated_at=datetime.utcnow(), status=EscalationStatus.OPEN,
+        escalated_at=utcnow(), status=EscalationStatus.OPEN,
     ))
     db.commit()
     log_event(db, c.id, "PREDICTIVE_ESCALATION", f"Flagged early to the Department Head: risk {risk:.0%} >= {threshold:.0%}.")

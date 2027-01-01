@@ -2,33 +2,40 @@
 Core complaint lifecycle endpoints: create (full AI + duplicate + priority +
 assignment pipeline), list, get, update, delete, status change.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_roles
+from app.core.deps import can_view_complaint, get_current_user, require_roles
 from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_location import ComplaintLocation as Location
 from app.models.complaint_analysis import ComplaintAnalysis
+from app.models.complaint_image import ComplaintImage
 from app.models.priority_analysis import PriorityAnalysis
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
 from app.models.complaint_duplicate import ComplaintDuplicate
 from app.models.resolution import Resolution
 from app.models.escalation import Escalation
+from app.models.notification import Notification
+from app.models.queued_email import QueuedEmail
 from app.models.status_history import StatusHistory
 from app.models.audit_log import AuditLog
 from app.models.department import Department
-from app.schemas.complaint import ComplaintCreate, ComplaintOut, ComplaintUpdate, StatusUpdateRequest
+from app.schemas.complaint import ComplaintCreate, ComplaintOut, ComplaintPage, ComplaintUpdate, StatusUpdateRequest
 from app.schemas.common import ApiResponse
+from app.services import email_updates
+from app.services.complaint_list import SORTS, VIEWS, ComplaintSort, ComplaintView, count_views, search, visible_complaints
 from app.services.duplicate_service import find_duplicates
 from app.services.priority_service import calculate_priority
 from app.services.assignment_service import assign_complaint
 from app.services.audit_service import log_event
 from app.services.notification_service import notify
 from app.services.settings_service import get_setting_float, ensure_default_settings
+from app.services.storage_service import delete_file
 
 router = APIRouter(prefix="/api/complaints", tags=["complaints"])
 
@@ -48,13 +55,7 @@ def _complaint_or_404(db: Session, complaint_id: int) -> Complaint:
 
 
 def _authorize_view(complaint: Complaint, user: User):
-    if user.role == UserRole.CITIZEN and complaint.citizen_id != user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to view this complaint")
-    if user.role == UserRole.OFFICER:
-        assigned = any(a.assigned_to == user.id for a in complaint.assignments)
-        if not assigned:
-            raise HTTPException(status_code=403, detail="Not authorized to view this complaint")
-    if user.role == UserRole.DEPARTMENT_HEAD and complaint.department_id != user.department_id:
+    if not can_view_complaint(complaint, user):
         raise HTTPException(status_code=403, detail="Not authorized to view this complaint")
 
 
@@ -144,34 +145,27 @@ def create_complaint(
         log_event(db, complaint.id, "SLA_RISK_SKIPPED", f"Risk scoring skipped: {exc}")
 
     notify(db, current_user.id, "STATUS", "Complaint submitted", f"Your complaint #{complaint.id} was submitted and analyzed.", complaint_id=complaint.id)
+    email_updates.queue(db, complaint, "assigned" if assignment else "received")
 
     db.refresh(complaint)
     return ApiResponse(data=ComplaintOut.model_validate(complaint), message="Complaint created successfully")
 
 
-@router.get("", response_model=ApiResponse[list[ComplaintOut]])
+@router.get("", response_model=ApiResponse[ComplaintPage])
 def list_complaints(
-    status_filter: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
+    view: ComplaintView = ComplaintView.ALL,
+    q: str = Query("", max_length=100, description="Words in the title, description or category, or a complaint number"),
+    sort: ComplaintSort = ComplaintSort.NEWEST,
+    skip: int = Query(0, ge=0, le=10_000_000),
+    limit: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(Complaint)
-    if current_user.role == UserRole.CITIZEN:
-        query = query.filter(Complaint.citizen_id == current_user.id)
-    elif current_user.role == UserRole.OFFICER:
-        assigned_ids = [a.complaint_id for a in db.query(ComplaintAssignment).filter(ComplaintAssignment.assigned_to == current_user.id).all()]
-        query = query.filter(Complaint.id.in_(assigned_ids or [-1]))
-    elif current_user.role == UserRole.DEPARTMENT_HEAD:
-        query = query.filter(Complaint.department_id == current_user.department_id)
-    # ADMIN sees all
-
-    if status_filter:
-        query = query.filter(Complaint.status == status_filter)
-
-    items = query.order_by(Complaint.created_at.desc()).offset(skip).limit(limit).all()
-    return ApiResponse(data=[ComplaintOut.model_validate(c) for c in items])
+    """One page of the complaints this person may see, with the number of matches in every view."""
+    query = search(visible_complaints(db, current_user), q)
+    counts = count_views(query)
+    items = query.filter(VIEWS[view]).order_by(*SORTS[sort]).offset(skip).limit(limit).all()
+    return ApiResponse(data=ComplaintPage(items=items, total=counts[view], counts=counts))
 
 
 @router.get("/{complaint_id}")
@@ -209,8 +203,9 @@ def get_complaint(complaint_id: int, db: Session = Depends(get_db), current_user
 @router.put("/{complaint_id}", response_model=ApiResponse[ComplaintOut])
 def update_complaint(complaint_id: int, payload: ComplaintUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     complaint = _complaint_or_404(db, complaint_id)
-    if current_user.role == UserRole.CITIZEN and complaint.citizen_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized")
+    _authorize_view(complaint, current_user)
+    if current_user.role == UserRole.CITIZEN and complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED, ComplaintStatus.REJECTED):
+        raise HTTPException(status_code=400, detail="A finished complaint can no longer be edited")
 
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(complaint, field, value)
@@ -225,8 +220,18 @@ def delete_complaint(complaint_id: int, db: Session = Depends(get_db), current_u
     complaint = _complaint_or_404(db, complaint_id)
     if current_user.role == UserRole.CITIZEN and complaint.citizen_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
+    urls = {u for (u,) in db.query(ComplaintImage.storage_url).filter(ComplaintImage.complaint_id == complaint_id)}
+    urls |= {u for (u,) in db.query(Resolution.evidence_url).filter(Resolution.complaint_id == complaint_id) if u}
+    # Rows that reference the complaint without an ORM cascade (PostgreSQL enforces these keys)
+    db.query(ComplaintDuplicate).filter(or_(ComplaintDuplicate.complaint_id == complaint_id, ComplaintDuplicate.similar_complaint_id == complaint_id)).delete(synchronize_session=False)
+    for table in (Notification, QueuedEmail):
+        db.query(table).filter(table.complaint_id == complaint_id).delete(synchronize_session=False)
     db.delete(complaint)
     db.commit()
+    for url in urls:  # the photos go too, unless another complaint still uses the same file
+        if not (db.query(ComplaintImage.id).filter(ComplaintImage.storage_url == url).first()
+                or db.query(Resolution.id).filter(Resolution.evidence_url == url).first()):
+            delete_file(url)
     return ApiResponse(message="Complaint deleted")
 
 
@@ -234,6 +239,8 @@ def delete_complaint(complaint_id: int, db: Session = Depends(get_db), current_u
 def change_status(complaint_id: int, payload: StatusUpdateRequest, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.OFFICER, UserRole.DEPARTMENT_HEAD, UserRole.ADMIN))):
     complaint = _complaint_or_404(db, complaint_id)
     _authorize_view(complaint, current_user)
+    if payload.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED):
+        raise HTTPException(status_code=400, detail="Use the resolve or close action so the evidence and dates are recorded")
 
     complaint.status = payload.status
     if payload.status == ComplaintStatus.IN_PROGRESS:
@@ -244,6 +251,8 @@ def change_status(complaint_id: int, payload: StatusUpdateRequest, db: Session =
 
     log_event(db, complaint.id, f"STATUS_CHANGED_{payload.status.value}", payload.description or f"Status changed to {payload.status.value}.", user_id=current_user.id, add_status_history=True)
     notify(db, complaint.citizen_id, "STATUS", "Complaint status updated", f"Your complaint #{complaint.id} status changed to {payload.status.value}.", complaint_id=complaint.id)
+    if payload.status == ComplaintStatus.REJECTED:
+        email_updates.queue(db, complaint, "rejected")
     db.refresh(complaint)
     return ApiResponse(data=ComplaintOut.model_validate(complaint), message="Status updated")
 
@@ -277,6 +286,7 @@ def get_priority(complaint_id: int, db: Session = Depends(get_db), current_user:
 @router.post("/{complaint_id}/priority")
 def recalculate_priority(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
     complaint = _complaint_or_404(db, complaint_id)
+    _authorize_view(complaint, current_user)
     result = calculate_priority(db, complaint)
     pa = db.query(PriorityAnalysis).filter(PriorityAnalysis.complaint_id == complaint_id).first()
     if pa:
@@ -288,3 +298,12 @@ def recalculate_priority(complaint_id: int, db: Session = Depends(get_db), curre
     complaint.priority_score = result["finalScore"]
     db.commit()
     return ApiResponse(data=result, message="Priority recalculated")
+
+
+@router.get("/{complaint_id}/risk-explanation")
+def risk_explanation(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.OFFICER, UserRole.DEPARTMENT_HEAD, UserRole.ADMIN))):
+    """Exact Shapley contributions behind the current SLA-breach risk."""
+    from app.services.sla_risk_service import explain
+    complaint = _complaint_or_404(db, complaint_id)
+    _authorize_view(complaint, current_user)
+    return ApiResponse(data=explain(db, complaint))

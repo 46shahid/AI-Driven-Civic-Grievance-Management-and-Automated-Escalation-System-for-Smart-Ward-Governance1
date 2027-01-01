@@ -1,4 +1,4 @@
-"""In-app notification helper. No SMS/email dependency required (Requirement #31)."""
+"""In-app notifications. Emails to residents are in email_updates.py."""
 from __future__ import annotations
 from typing import Optional
 

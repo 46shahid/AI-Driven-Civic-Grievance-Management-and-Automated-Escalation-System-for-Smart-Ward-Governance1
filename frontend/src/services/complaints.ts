@@ -16,9 +16,19 @@ export async function createComplaint(payload: CreateComplaintPayload) {
   return res.data.data as Complaint;
 }
 
-export async function listComplaints(params?: { status_filter?: string }) {
+export type ComplaintView = "all" | "open" | "waiting" | "escalated" | "critical" | "resolved";
+export interface ComplaintQuery {
+  view?: ComplaintView;
+  q?: string;
+  sort?: "newest" | "priority" | "risk" | "next";
+  skip?: number;
+  limit?: number;
+}
+export interface ComplaintPage { items: Complaint[]; total: number; counts: Record<ComplaintView, number> }
+
+export async function listComplaints(params: ComplaintQuery = {}) {
   const res = await api.get("/api/complaints", { params });
-  return res.data.data as Complaint[];
+  return res.data.data as ComplaintPage;
 }
 
 export async function getComplaint(id: number) {
@@ -83,4 +93,17 @@ export async function uploadImage(file: File) {
   formData.append("file", file);
   const res = await api.post("/api/uploads/image", formData, { headers: { "Content-Type": "multipart/form-data" } });
   return res.data.data as { url: string };
+}
+
+/** Permanently removes the complaint and its history. */
+export async function withdrawComplaint(id: number) {
+  return (await api.delete(`/api/complaints/${id}`)).data;
+}
+
+export async function getRiskExplanation(id: number) {
+  const res = await api.get(`/api/complaints/${id}/risk-explanation`);
+  return res.data.data as {
+    risk: number; method: string; note: string; baseline: number | null;
+    contributions: { feature: string; value: string | number | boolean; effect: number }[];
+  };
 }

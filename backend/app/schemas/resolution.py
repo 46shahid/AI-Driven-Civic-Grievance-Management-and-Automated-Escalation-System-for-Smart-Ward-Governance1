@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 
 class ResolveComplaintRequest(BaseModel):
-    description: str
+    description: str = Field(min_length=3, max_length=5000)
     evidence_url: str | None = None
 
 
@@ -13,6 +13,7 @@ class ResolutionOut(BaseModel):
     resolved_by: int
     description: str
     evidence_url: str | None
+    evidence_check: str | None = None
     created_at: datetime
 
     class Config:

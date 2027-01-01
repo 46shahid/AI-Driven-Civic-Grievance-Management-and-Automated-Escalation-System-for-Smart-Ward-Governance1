@@ -1,0 +1,32 @@
+{
+  "synthetic_input": false,
+  "input": "nyc311_queens.csv.gz",
+  "sha256": "a6db1ce02a814e28b6cda496403e0635cc55f9c305c358567069292e75b515de",
+  "rows": 185908,
+  "seed": 42,
+  "cutoffs": {
+    "train_cutoff": "2025-08-04 21:22:12",
+    "test_start": "2025-09-23 21:48:35.750000",
+    "observed_until": "2026-12-23 14:00:00"
+  },
+  "n_train": 102395,
+  "n_validation": 24113,
+  "n_test": 44172,
+  "shap_max_additivity_error": 3.108624468950438e-14,
+  "recall_gap_change": [
+    0.018345065995839516,
+    -0.020803810886865004,
+    0.057178302329322035
+  ],
+  "poverty_reporting_spearman": [
+    -0.4813186813186813,
+    0.08141829504280486,
+    14
+  ],
+  "versions": {
+    "python": "3.12.16",
+    "sklearn": "1.5.2",
+    "pandas": "3.1.2",
+    "numpy": "2.1.3"
+  }
+}

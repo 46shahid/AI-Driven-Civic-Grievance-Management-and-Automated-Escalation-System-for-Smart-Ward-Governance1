@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import String, DateTime, ForeignKey, Boolean, Float, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.clock import utcnow
 from app.core.database import Base
 
 
@@ -16,6 +17,6 @@ class ComplaintAnalysis(Base):
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     ai_provider: Mapped[str] = mapped_column(String(40), nullable=False)
     raw_result: Mapped[str] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     complaint: Mapped["Complaint"] = relationship("Complaint", back_populates="analysis")

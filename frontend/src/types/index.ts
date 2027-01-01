@@ -7,6 +7,8 @@ export interface User {
   role: UserRole;
   department_id: number | null;
   is_active: boolean;
+  email_confirmed: boolean;
+  email_updates: boolean;
 }
 
 export type ComplaintStatus =
@@ -55,7 +57,7 @@ export interface ComplaintDetail {
     duplicate_score: number; is_potential_duplicate: boolean;
   }[];
   escalations: { reason: string; escalated_at: string; status: string }[];
-  resolution: { description: string; evidence_url: string | null; created_at: string } | null;
+  resolution: { description: string; evidence_url: string | null; evidence_check?: string | null; created_at: string } | null;
   timeline: { status: string; description: string | null; created_at: string }[];
 }
 

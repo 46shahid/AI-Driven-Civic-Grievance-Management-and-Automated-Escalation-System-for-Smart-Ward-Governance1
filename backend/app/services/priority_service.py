@@ -6,6 +6,9 @@ algorithm whose factors and final score are stored and explainable.
 """
 from __future__ import annotations
 
+from math import exp
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.complaint import Complaint, Severity
@@ -35,6 +38,11 @@ CATEGORY_URGENCY = {
 }
 
 
+def recurrence(other_residents: int) -> float:
+    """0.3 with no corroboration, rising with each distinct resident and levelling off below 1."""
+    return 1 - 0.7 * exp(-0.45 * other_residents)
+
+
 def calculate_priority(db: Session, complaint: Complaint) -> dict:
     w_severity = get_setting_float(db, "WEIGHT_SEVERITY")
     w_safety = get_setting_float(db, "WEIGHT_SAFETY")
@@ -46,12 +54,16 @@ def calculate_priority(db: Session, complaint: Complaint) -> dict:
     safety_score = round((1.0 if complaint.safety_risk else 0.2) * w_safety, 2)
     location_score = round((0.8 if complaint.category in HIGH_IMPORTANCE_CATEGORIES else 0.4) * w_location, 2)
 
+    # Distinct OTHER residents: one person filing repeatedly cannot raise the priority
     related_count = (
-        db.query(ComplaintDuplicate)
-        .filter(ComplaintDuplicate.complaint_id == complaint.id, ComplaintDuplicate.is_potential_duplicate.is_(True))
-        .count()
+        db.query(func.count(func.distinct(Complaint.citizen_id)))
+        .select_from(ComplaintDuplicate)
+        .join(Complaint, Complaint.id == ComplaintDuplicate.similar_complaint_id)
+        .filter(ComplaintDuplicate.complaint_id == complaint.id, ComplaintDuplicate.is_potential_duplicate.is_(True),
+                Complaint.citizen_id != complaint.citizen_id)
+        .scalar()
     )
-    recurrence_factor = min(1.0, 0.3 + related_count * 0.25)
+    recurrence_factor = recurrence(related_count)
     recurrence_score = round(recurrence_factor * w_recurrence, 2)
 
     urgency_score = round(CATEGORY_URGENCY.get(complaint.category, 0.4) * w_urgency, 2)
@@ -76,7 +88,7 @@ def calculate_priority(db: Session, complaint: Complaint) -> dict:
     if complaint.category in HIGH_IMPORTANCE_CATEGORIES:
         reasons.append("it is located in a high-importance category area")
     if related_count > 0:
-        reasons.append(f"{related_count} related report(s) were found nearby")
+        reasons.append(f"{related_count} other resident(s) reported it nearby")
     if not reasons:
         reasons.append("the combined weighted factors were moderate")
 

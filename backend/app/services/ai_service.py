@@ -23,6 +23,7 @@ from typing import Optional, Tuple
 import httpx
 
 from app.core.config import get_settings
+from app.services.storage_service import uploads_path
 
 settings = get_settings()
 
@@ -33,19 +34,19 @@ def load_image_bytes(image_url: Optional[str]) -> Optional[Tuple[bytes, str]]:
     """Return (bytes, mime_type) for an uploaded image, or None if it cannot be read.
 
     Supports images stored locally by storage_service ("/uploads/<file>") and
-    public http(s) URLs (e.g. Supabase Storage). Never raises.
+    the configured Supabase Storage bucket. Never raises.
     """
     if not image_url:
         return None
     try:
         if image_url.startswith("/uploads/"):
-            uploads_dir = (Path(__file__).resolve().parents[3] / "uploads").resolve()
+            uploads_dir = uploads_path()
             path = (uploads_dir / image_url[len("/uploads/"):]).resolve()
             if uploads_dir not in path.parents or not path.is_file():
                 return None
             data = path.read_bytes()
-        elif image_url.startswith(("http://", "https://")):
-            with httpx.Client(timeout=15, follow_redirects=True) as client:
+        elif settings.SUPABASE_URL and image_url.startswith(settings.SUPABASE_URL.rstrip("/") + "/storage/"):  # never fetch arbitrary URLs
+            with httpx.Client(timeout=15, follow_redirects=False) as client:
                 resp = client.get(image_url)
                 resp.raise_for_status()
                 data = resp.content
@@ -133,7 +134,7 @@ class DemoAIService(AIService):
             "category": category,
             "severity": severity,
             "safetyRisk": safety_risk,
-            "description": f"{category} detected from the uploaded image and description.",
+            "description": f"{category}, suggested from keywords in the description. The image was not examined.",
             "confidence": confidence,  # heuristic score of the rule-based baseline, not a model probability
             "method": "keyword-rules",
             "provider": self.provider_name,

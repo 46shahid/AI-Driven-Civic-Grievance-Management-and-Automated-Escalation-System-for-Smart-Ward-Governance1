@@ -1,265 +1,184 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Upload, Sparkles, MapPin, FileEdit, ShieldAlert, ListChecks, Send, CheckCircle2, ImageOff } from "lucide-react";
-import { LocationPicker } from "../../components/LocationPicker";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { CheckCircle2, ImagePlus } from "lucide-react";
 import { useToast } from "../../context/ToastContext";
 import { apiErrorMessage } from "../../services/api";
 import { analyzeImage, createComplaint, generateComplaintText, uploadImage } from "../../services/complaints";
-import { CATEGORIES } from "../../utils/format";
+import { Card, Field, PageHeader } from "../../components/ui";
+import { EmailUpdates } from "../../components/EmailUpdates";
+import { PriorityBadge, StatusBadge } from "../../components/StatusBadge";
+import type { Complaint } from "../../types";
+import { CATEGORIES, humanize } from "../../utils/format";
 
-const STEPS = [
-  "Upload Image", "Description", "Location", "AI Analysis",
-  "Generated Complaint", "Review & Edit", "Submit",
-];
+const LocationPicker = lazy(async () => ({ default: (await import("../../components/maps")).LocationPicker }));
+const STEPS = ["Photo", "Description", "Location", "Suggested details", "Suggested text", "Review"];
+const START = { lat: 17.385, lon: 78.4867 };
 
 export const NewComplaintPage: React.FC = () => {
   const [step, setStep] = useState(0);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [description, setDescription] = useState("");
-  const [lat, setLat] = useState(17.3850);
-  const [lon, setLon] = useState(78.4867);
+  const [place, setPlace] = useState(START);
+  const [placed, setPlaced] = useState(false);
   const [address, setAddress] = useState("");
   const [analysis, setAnalysis] = useState<any>(null);
-  const [generated, setGenerated] = useState<any>(null);
   const [title, setTitle] = useState("");
   const [finalDescription, setFinalDescription] = useState("");
   const [category, setCategory] = useState("");
   const [severity, setSeverity] = useState("MEDIUM");
   const [safetyRisk, setSafetyRisk] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState<any>(null);
-
+  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState<Complaint | null>(null);
   const { showToast } = useToast();
-  const navigate = useNavigate();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
 
-  const onFileSelected = (file: File) => {
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+  useEffect(() => { if (first.current) first.current = false; else heading.current?.focus(); }, [step, submitted]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const pick = (file?: File) => {
+    if (!file) return;
+    setImageFile(file); setImageUrl(null); setPreview(URL.createObjectURL(file));
+  };
+  const removePhoto = () => { setImageFile(null); setImageUrl(null); setPreview(null); };
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try { await work(); } catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
   };
 
-  const goNext = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
-  const goBack = () => setStep((s) => Math.max(s - 1, 0));
+  const analyse = () => attempt(async () => {
+    let url = imageUrl;
+    if (imageFile && !url) { url = (await uploadImage(imageFile)).url; setImageUrl(url); }
+    const result = await analyzeImage(url || "no-image-provided", description);
+    setAnalysis(result);
+    setCategory(result.category); setSeverity(result.severity); setSafetyRisk(result.safetyRisk);
+    setStep(3);
+  });
+  const generate = () => attempt(async () => {
+    const result = await generateComplaintText(description, category, severity, safetyRisk, address || undefined);
+    setTitle(result.title); setFinalDescription(result.description);
+    setStep(4);
+  });
+  const submit = () => attempt(async () => {
+    setSubmitted(await createComplaint({
+      title, description: finalDescription, category, severity, safety_risk: safetyRisk,
+      location: { latitude: place.lat, longitude: place.lon, address: address || undefined }, image_url: imageUrl || undefined,
+    }));
+  });
 
-  const runAnalysis = async () => {
-    setLoading(true);
-    try {
-      let url = imageUrl;
-      if (imageFile && !url) {
-        const uploaded = await uploadImage(imageFile);
-        url = uploaded.url;
-        setImageUrl(url);
-      }
-      const result = await analyzeImage(url || "no-image-provided", description);
-      setAnalysis(result);
-      setCategory(result.category);
-      setSeverity(result.severity);
-      setSafetyRisk(result.safetyRisk);
-      goNext();
-    } catch (err) {
-      showToast(apiErrorMessage(err), "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const H = ({ children }: { children: React.ReactNode }) => <h2 ref={heading} tabIndex={-1} className="mb-5 rounded text-lg font-semibold focus-visible:ring-0">{children}</h2>;
+  const nav = (label: string, next: () => void, disabled = false) => (
+    <div className="mt-8 flex justify-between gap-3 border-t border-line pt-5">
+      {step > 0 ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => setStep(step - 1)}>Back</button> : <span />}
+      <button type="button" className="btn-primary" disabled={busy || disabled} onClick={next}>{busy ? "Please wait…" : label}</button>
+    </div>
+  );
+  const demo = analysis?.aiMode === "demo";
 
-  const runGenerate = async () => {
-    setLoading(true);
-    try {
-      const result = await generateComplaintText(description, category, severity, safetyRisk, address || undefined);
-      setGenerated(result);
-      setTitle(result.title);
-      setFinalDescription(result.description);
-      goNext();
-    } catch (err) {
-      showToast(apiErrorMessage(err), "error");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const submit = async () => {
-    setLoading(true);
-    try {
-      const complaint = await createComplaint({
-        title, description: finalDescription, category, severity, safety_risk: safetyRisk,
-        location: { latitude: lat, longitude: lon, address: address || undefined },
-        image_url: imageUrl || undefined,
-      });
-      setSubmitted(complaint);
-      showToast("Complaint submitted successfully!", "success");
-      goNext();
-    } catch (err) {
-      showToast(apiErrorMessage(err), "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (submitted) {
+    const waiting = ["SUBMITTED", "AI_ANALYZED"].includes(submitted.status);
+    return (
+      <div className="mx-auto max-w-xl">
+        <div className="card flex flex-col items-center py-12 text-center">
+          <CheckCircle2 aria-hidden className="mb-4 h-10 w-10 text-good" />
+          <h1 ref={heading} tabIndex={-1} className="rounded text-2xl font-semibold focus-visible:ring-0">Complaint #{submitted.id} submitted</h1>
+          <p className="mt-2 max-w-sm text-sm text-muted">{waiting ? "It is waiting for an officer. You will be notified when one is assigned." : "It has been sent to an officer, who now has a deadline to acknowledge it."}</p>
+          <div className="mt-4 flex gap-2"><PriorityBadge priority={submitted.priority} /><StatusBadge status={submitted.status} /></div>
+          <div className="mt-8 flex flex-wrap justify-center gap-3"><Link className="btn-primary" to={`/complaints/${submitted.id}`}>Track this complaint</Link><Link className="btn-secondary" to="/complaints">My complaints</Link></div>
+        </div>
+        <div className="mt-6"><EmailUpdates onlyIfUnconfirmed /></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <h1 className="text-xl font-semibold text-slate-800">Report a Civic Issue</h1>
-
-      {/* Stepper header */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-2">
-        {STEPS.map((label, idx) => (
-          <div key={label} className="flex items-center gap-1 shrink-0">
-            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${
-              idx < step ? "bg-green-600 text-white" : idx === step ? "bg-civic-600 text-white" : "bg-slate-200 text-slate-500"
-            }`}>
-              {idx < step ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
-            </div>
-            <span className={`text-xs ${idx === step ? "text-civic-700 font-medium" : "text-slate-400"}`}>{label}</span>
-            {idx < STEPS.length - 1 && <div className="w-4 h-px bg-slate-200 mx-1" />}
-          </div>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Report an issue" />
+      <ol aria-label="Steps" className="mb-6 grid grid-cols-6 gap-1.5 sm:gap-2">
+        {STEPS.map((label, i) => (
+          <li key={label} aria-current={i === step ? "step" : undefined}>
+            <span aria-hidden className={`block h-1.5 rounded-full transition-colors ${i <= step ? "bg-solid" : "bg-raised"}`} />
+            <span className={`mt-2 hidden text-xs sm:block ${i === step ? "font-semibold text-ink" : "text-muted"}`}>{label}</span>
+          </li>
         ))}
-      </div>
+      </ol>
+      <p className="mb-3 text-[13px] text-muted sm:hidden">Step {step + 1} of {STEPS.length}</p>
 
-      <div className="card">
+      <Card>
         {step === 0 && (
-          <div>
-            <h2 className="font-semibold text-slate-800 flex items-center gap-2 mb-3"><Upload className="w-5 h-5 text-civic-600" /> Upload an image of the issue</h2>
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl h-56 cursor-pointer hover:bg-slate-50">
-              {imagePreview ? (
-                <img src={imagePreview} className="h-full object-contain rounded-xl" />
-              ) : (
-                <div className="flex flex-col items-center text-slate-400">
-                  <ImageOff className="w-10 h-10 mb-2" />
-                  <span className="text-sm">Click to select a JPG, PNG, or WEBP image</span>
-                </div>
+          <>
+            <H>Add a photo</H>
+            <label className="flex h-64 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-line bg-raised/50 text-center transition-colors focus-within:border-brand hover:border-brand/60"
+              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
+              {preview ? <img src={preview} alt="Preview of the chosen file" className="h-full w-full object-contain" /> : (
+                <><ImagePlus aria-hidden className="mb-3 h-8 w-8 text-muted" /><span className="text-sm font-medium">Choose a photo or drop it here</span><span className="mt-1 text-[13px] text-muted">JPG, PNG or WEBP. Optional.</span></>
               )}
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => e.target.files && onFileSelected(e.target.files[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Photo of the issue" onChange={(e) => pick(e.target.files?.[0])} />
             </label>
-            <p className="text-xs text-slate-400 mt-2">You can also skip this step and describe the issue in text only.</p>
-            <div className="flex justify-end mt-4"><button className="btn-primary" onClick={goNext}>Next</button></div>
-          </div>
+            {preview && <button type="button" className="link mt-3 rounded text-sm" onClick={removePhoto}>Remove photo</button>}
+            <p className="mt-3 text-[13px] text-muted">Avoid faces and number plates. Staff who handle the complaint can see the photo.</p>
+            {nav(preview ? "Next" : "Continue without a photo", () => setStep(1))}
+          </>
         )}
-
         {step === 1 && (
-          <div>
-            <h2 className="font-semibold text-slate-800 flex items-center gap-2 mb-3"><FileEdit className="w-5 h-5 text-civic-600" /> Describe the issue</h2>
-            <textarea
-              className="input min-h-[120px]"
-              placeholder="e.g. There is a very big pothole near the college entrance and bikes are almost falling into it."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-            <div className="flex justify-between mt-4">
-              <button className="btn-secondary" onClick={goBack}>Back</button>
-              <button className="btn-primary" disabled={description.trim().length < 5} onClick={goNext}>Next</button>
-            </div>
-          </div>
+          <>
+            <H>Describe the issue</H>
+            <Field label="What is wrong?" hint="Say what it is, how big it is, and whether anyone could be hurt.">
+              <textarea className="input min-h-[150px]" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="For example: large pothole by the college gate, two-wheelers are swerving around it" />
+            </Field>
+            {nav("Next", () => setStep(2), description.trim().length < 5)}
+          </>
         )}
-
         {step === 2 && (
-          <div>
-            <h2 className="font-semibold text-slate-800 flex items-center gap-2 mb-3"><MapPin className="w-5 h-5 text-civic-600" /> Select the location</h2>
-            <LocationPicker latitude={lat} longitude={lon} onChange={(la, lo) => { setLat(la); setLon(lo); }} />
-            <div className="mt-3">
-              <label className="label">Address / landmark (optional)</label>
-              <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. Near college main gate" />
-            </div>
-            <div className="flex justify-between mt-4">
-              <button className="btn-secondary" onClick={goBack}>Back</button>
-              <button className="btn-primary" onClick={runAnalysis} disabled={loading}>
-                <Sparkles className="w-4 h-4" /> {loading ? "Analyzing..." : "Run AI Analysis"}
-              </button>
-            </div>
-          </div>
+          <>
+            <H>Mark the place</H>
+            <Suspense fallback={<div className="skeleton h-96" />}>
+              <LocationPicker latitude={place.lat} longitude={place.lon} onChange={(lat, lon) => { setPlace({ lat, lon }); setPlaced(true); }} />
+            </Suspense>
+            <Field label="Address or landmark (optional)" className="mt-5"><input className="input" value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+            {nav("Suggest details", analyse, !placed)}
+            {!placed && <p className="mt-2 text-right text-[13px] text-muted">Mark the place to continue.</p>}
+          </>
         )}
-
         {step === 3 && analysis && (
-          <div>
-            <h2 className="font-semibold text-slate-800 flex items-center gap-2 mb-3"><Sparkles className="w-5 h-5 text-civic-600" /> AI Analysis Result</h2>
-            {analysis.aiMode === "demo" && (
-              <span className="inline-block text-xs bg-amber-100 text-amber-700 rounded-full px-2 py-1 mb-3">Demo AI Mode</span>
-            )}
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div><p className="text-slate-400">Category</p><p className="font-medium">{analysis.category}</p></div>
-              <div><p className="text-slate-400">Severity</p><p className="font-medium">{analysis.severity}</p></div>
-              <div><p className="text-slate-400">Safety Risk</p><p className="font-medium">{analysis.safetyRisk ? "Yes" : "No"}</p></div>
-              <div><p className="text-slate-400">Confidence</p><p className="font-medium">{Math.round((analysis.confidence || 0) * 100)}%</p></div>
-            </div>
-            <p className="text-sm text-slate-600 mt-3">{analysis.description}</p>
-            <div className="flex justify-between mt-4">
-              <button className="btn-secondary" onClick={goBack}>Back</button>
-              <button className="btn-primary" onClick={runGenerate} disabled={loading}>
-                <FileEdit className="w-4 h-4" /> {loading ? "Generating..." : "Generate Complaint"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 4 && generated && (
-          <div>
-            <h2 className="font-semibold text-slate-800 flex items-center gap-2 mb-3"><FileEdit className="w-5 h-5 text-civic-600" /> Generated Complaint</h2>
-            <p className="text-sm font-medium text-slate-700">{title}</p>
-            <p className="text-sm text-slate-600 mt-2">{finalDescription}</p>
-            <div className="flex justify-between mt-4">
-              <button className="btn-secondary" onClick={goBack}>Back</button>
-              <button className="btn-primary" onClick={goNext}>Review & Edit</button>
-            </div>
-          </div>
-        )}
-
-        {step === 5 && (
-          <div>
-            <h2 className="font-semibold text-slate-800 flex items-center gap-2 mb-3"><ShieldAlert className="w-5 h-5 text-civic-600" /> Review & Edit</h2>
-            <div className="space-y-3">
-              <div>
-                <label className="label">Title</label>
-                <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-              </div>
-              <div>
-                <label className="label">Description</label>
-                <textarea className="input min-h-[100px]" value={finalDescription} onChange={(e) => setFinalDescription(e.target.value)} />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="label">Category</label>
-                  <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Severity</label>
-                  <select className="input" value={severity} onChange={(e) => setSeverity(e.target.value)}>
-                    {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={safetyRisk} onChange={(e) => setSafetyRisk(e.target.checked)} />
-                This issue poses a safety risk
-              </label>
-            </div>
-            <div className="flex justify-between mt-4">
-              <button className="btn-secondary" onClick={goBack}>Back</button>
-              <button className="btn-primary" onClick={submit} disabled={loading}>
-                <Send className="w-4 h-4" /> {loading ? "Submitting..." : "Submit Complaint"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 6 && submitted && (
-          <div className="text-center py-6">
-            <CheckCircle2 className="w-12 h-12 text-green-600 mx-auto mb-3" />
-            <h2 className="font-semibold text-slate-800 text-lg">Complaint Submitted!</h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Your complaint #{submitted.id} was analyzed, checked for duplicates, prioritized as{" "}
-              <span className="font-medium">{submitted.priority}</span>, and assigned automatically.
+          <>
+            <H>Suggested details</H>
+            <p className="mb-5 rounded-xl bg-raised px-4 py-3 text-sm text-muted">
+              {demo ? "Demo mode: these come from keyword rules applied to your text. The photo was not examined." : "An AI model suggested these from your text and photo. It can be wrong, and you can change everything before sending."}
             </p>
-            <div className="flex gap-3 justify-center mt-5">
-              <button className="btn-secondary" onClick={() => navigate("/complaints")}>
-                <ListChecks className="w-4 h-4" /> View My Complaints
-              </button>
-              <button className="btn-primary" onClick={() => navigate(`/complaints/${submitted.id}`)}>View This Complaint</button>
-            </div>
-          </div>
+            <dl className="grid grid-cols-2 gap-5 text-sm sm:grid-cols-3">
+              {([["Category", category], ["Severity", humanize(severity)], ["Safety risk", safetyRisk ? "Yes" : "No"]] as const).map(([k, v]) => <div key={k}><dt className="text-[13px] text-muted">{k}</dt><dd className="mt-1 font-medium">{v}</dd></div>)}
+            </dl>
+            {!demo && analysis.description && <p className="mt-5 text-sm text-muted">{analysis.description}</p>}
+            {nav("Write the complaint", generate)}
+          </>
         )}
-      </div>
+        {step === 4 && (
+          <>
+            <H>Suggested text</H>
+            <h3 className="font-medium">{title}</h3>
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted">{finalDescription}</p>
+            {nav("Review and edit", () => setStep(5))}
+          </>
+        )}
+        {step === 5 && (
+          <>
+            <H>Review before sending</H>
+            <div className="space-y-5">
+              <Field label="Title"><input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+              <Field label="Description"><textarea className="input min-h-[130px]" required value={finalDescription} onChange={(e) => setFinalDescription(e.target.value)} /></Field>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Category"><select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+                <Field label="Severity"><select className="input" value={severity} onChange={(e) => setSeverity(e.target.value)}>{["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((s) => <option key={s} value={s}>{humanize(s)}</option>)}</select></Field>
+              </div>
+              <label className="flex w-fit items-center gap-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-indigo-600" checked={safetyRisk} onChange={(e) => setSafetyRisk(e.target.checked)} /> Someone could be hurt</label>
+            </div>
+            {nav("Submit complaint", submit, title.trim().length < 3 || finalDescription.trim().length < 5)}
+          </>
+        )}
+      </Card>
     </div>
   );
 };

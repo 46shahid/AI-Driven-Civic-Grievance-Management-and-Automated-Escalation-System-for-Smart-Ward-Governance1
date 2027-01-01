@@ -1,5 +1,9 @@
 # Research pipeline (paper experiments)
 
+> **Two pipelines.** `ml.run_research` is the current one: leakage-controlled, with calibration, fairness, silent-district and
+> recurrence experiments. See [EXPERIMENTAL_DESIGN.md](../EXPERIMENTAL_DESIGN.md). `ml.run_all`, described below, is the original
+> two-experiment pipeline, kept for comparison and for the duplicate experiment.
+
 Two experiments on real NYC 311 complaints:
 
 1. **Predictive escalation.** At the moment a complaint is created, predict whether it will
@@ -34,6 +38,9 @@ Open `results/REPORT.md` for the tables and figures. Other slices:
 | `escalation.py` | Replay of predictive vs deadline-based escalation over thresholds |
 | `duplicates.py` | Experiment 2: rules vs learned models |
 | `run_all.py` | Runs everything; writes CSVs, figures and `REPORT.md` |
+| `daily.py` | Daily review list: model against a simple lookup (E11) |
+| `bengaluru.py` | Silent-ward method on 198 Bengaluru wards (E10) |
+| `small_wards.py` | Alert for small wards: protocol, selection on 2024, test on 2025 (E12) |
 | `synthetic.py` | Fake 311-style data for tests only; never report results from it |
 
 ## Definitions (state these in the paper)

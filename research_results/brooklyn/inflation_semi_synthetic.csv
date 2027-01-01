@@ -1,0 +1,19 @@
+rule,attack,copies,mean_percentile_gain
+"Raw count (uncapped, 0.25 per copy)","one person, repeat copies",1,5.9743116798278475
+"Raw count (uncapped, 0.25 per copy)",different accounts,1,5.9743116798278475
+"Raw count (uncapped, 0.25 per copy)","one person, repeat copies",3,19.97919956961977
+"Raw count (uncapped, 0.25 per copy)",different accounts,3,19.97919956961977
+"Raw count (uncapped, 0.25 per copy)","one person, repeat copies",10,66.81084404480565
+"Raw count (uncapped, 0.25 per copy)",different accounts,10,66.81084404480565
+Capped count (CivicAI before),"one person, repeat copies",1,5.9743116798278475
+Capped count (CivicAI before),different accounts,1,5.9743116798278475
+Capped count (CivicAI before),"one person, repeat copies",3,18.32278517493804
+Capped count (CivicAI before),different accounts,3,18.32278517493804
+Capped count (CivicAI before),"one person, repeat copies",10,18.32278517493804
+Capped count (CivicAI before),different accounts,10,18.32278517493804
+"Distinct reporters, saturating (CivicAI now)","one person, repeat copies",1,0.0
+"Distinct reporters, saturating (CivicAI now)",different accounts,1,6.086867638864872
+"Distinct reporters, saturating (CivicAI now)","one person, repeat copies",3,0.0
+"Distinct reporters, saturating (CivicAI now)",different accounts,3,13.15819547716487
+"Distinct reporters, saturating (CivicAI now)","one person, repeat copies",10,0.0
+"Distinct reporters, saturating (CivicAI now)",different accounts,10,17.91206409591331

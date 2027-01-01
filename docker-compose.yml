@@ -1,7 +1,10 @@
 # Docker is OPTIONAL. The project also runs without Docker (see README).
 # This compose file spins up PostgreSQL + the FastAPI backend + the React frontend.
-version: "3.9"
-
+#
+# First create private values next to this file (Git ignores .env):
+#     printf 'JWT_SECRET=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" > .env
+# A database volume made before POSTGRES_PASSWORD was required keeps its old password: see README, "With Docker".
+# The frontend here is the development server. For public use, serve a production build over HTTPS.
 services:
   postgres:
     image: postgres:16-alpine
@@ -9,10 +12,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: civicai
-      POSTGRES_PASSWORD: civicai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create one first - see the top of docker-compose.yml}
       POSTGRES_DB: civicai
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432" # this computer only
     volumes:
       - civicai_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -30,11 +33,21 @@ services:
         condition: service_healthy
     environment:
       USE_SQLITE: "false"
-      DATABASE_URL: postgresql+psycopg2://civicai:civicai@postgres:5432/civicai
-      JWT_SECRET: change_this_super_secret_key_in_production
+      DATABASE_URL: postgresql+psycopg2://civicai:${POSTGRES_PASSWORD}@postgres:5432/civicai
+      JWT_SECRET: ${JWT_SECRET:?Create one first - see the top of docker-compose.yml}
+      # Docker hides visitors' addresses, so limits per address would block everyone at once. Limits per account still apply.
+      LOGIN_MAX_FAILURES_PER_ADDRESS: 0
+      REQUESTS_PER_HOUR_PER_ADDRESS: 0
+      APP_URL: ${APP_URL:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       AI_MODE: demo
       GEMINI_API_KEY: ""
       STORAGE_PROVIDER: local
+      LOCAL_UPLOAD_DIR: /app/uploads
       ACKNOWLEDGEMENT_DEADLINE_HOURS: 6
       CRITICAL_RESOLUTION_HOURS: 12
       HIGH_RESOLUTION_HOURS: 24
@@ -46,6 +59,11 @@ services:
       CORS_ORIGINS: "http://localhost:5173,http://localhost:3000"
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     volumes:
       - ./uploads:/app/uploads
 
@@ -54,9 +72,11 @@ services:
     container_name: civicai-frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     environment:
       VITE_API_BASE_URL: http://localhost:8000
+      VITE_PROXY_TARGET: http://backend:8000
     ports:
       - "5173:5173"
 

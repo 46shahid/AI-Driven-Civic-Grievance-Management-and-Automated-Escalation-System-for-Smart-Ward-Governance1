@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, Float, Boolean
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.clock import utcnow
 from app.core.database import Base
 
 
@@ -16,4 +17,4 @@ class ComplaintDuplicate(Base):
     category_match: Mapped[bool] = mapped_column(Boolean, default=False)
     duplicate_score: Mapped[float] = mapped_column(Float, nullable=False)
     is_potential_duplicate: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

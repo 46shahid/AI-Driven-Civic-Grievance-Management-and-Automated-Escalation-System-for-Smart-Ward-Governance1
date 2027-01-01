@@ -2,26 +2,69 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-slate-50 text-slate-800;
+:root {
+  color-scheme: light;
+  --canvas: 247 248 252;
+  --surface: 255 255 255;
+  --raised: 240 242 249;
+  --line: 224 228 239;
+  --ink: 17 22 51;
+  --muted: 84 94 120;
+  --brand: 67 56 202;
+  --solid: 79 70 229;
+  --navy: 13 18 48;
+  --good: 4 108 78;
+  --warn: 146 64 14;
+  --bad: 180 28 28;
+  --info: 3 95 140;
+  --chart: 79 70 229;
+}
+.dark {
+  color-scheme: dark;
+  --canvas: 10 14 31;
+  --surface: 17 22 43;
+  --raised: 26 32 59;
+  --line: 40 48 82;
+  --ink: 232 234 246;
+  --muted: 165 174 204;
+  --brand: 165 180 252;
+  --solid: 79 70 229;
+  --navy: 7 10 24;
+  --good: 82 211 160;
+  --warn: 251 191 72;
+  --bad: 252 140 140;
+  --info: 125 200 245;
+  --chart: 129 140 248;
 }
 
-.card {
-  @apply bg-white rounded-xl border border-slate-200 shadow-sm p-5;
+@layer base {
+  body { @apply bg-canvas text-ink font-sans antialiased; font-feature-settings: "cv11", "ss03"; }
+  h1, h2, h3 { @apply tracking-tight; text-wrap: balance; }
+  :focus-visible { @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-canvas; }
 }
 
-.btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-civic-600 px-4 py-2 text-sm font-medium text-white hover:bg-civic-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6; }
+  .card-title { @apply text-[15px] font-semibold text-ink; }
+  .btn { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition duration-150 active:scale-[.98] disabled:pointer-events-none disabled:opacity-50; }
+  .btn-primary { @apply btn bg-solid text-white shadow-sm hover:bg-indigo-700; }
+  .btn-secondary { @apply btn border border-line bg-surface text-ink hover:bg-raised; }
+  .btn-danger { @apply btn border border-bad/40 bg-surface text-bad hover:bg-bad/10; }
+  .btn-icon { @apply inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-raised hover:text-ink; }
+  .input { @apply min-h-[42px] w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition placeholder:text-muted hover:border-muted/60 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30; }
+  .label { @apply mb-1.5 block text-sm font-medium text-ink; }
+  .skeleton { @apply animate-pulse rounded-lg bg-raised; }
+  .link { @apply font-medium text-brand underline-offset-4 hover:underline; }
 }
 
-.btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50;
-}
+/* Map: own controls in the theme, and darker tiles in the dark theme */
+html .leaflet-container { @apply bg-raised font-sans; z-index: 0; }
+html.dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }
+html .leaflet-popup-content-wrapper, html .leaflet-popup-tip, html .leaflet-tooltip { background: rgb(var(--surface)); color: rgb(var(--ink)); border-color: rgb(var(--line)); }
+html .leaflet-container .leaflet-control-attribution { background: rgb(var(--surface) / .9); color: rgb(var(--muted)); }
+html .leaflet-container .leaflet-control-attribution a { color: rgb(var(--brand)); text-decoration: underline; }
+html .leaflet-bar a, html .leaflet-bar a.leaflet-disabled { background: rgb(var(--surface)); color: rgb(var(--ink)); border-color: rgb(var(--line)); }
 
-.input {
-  @apply w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-civic-400 focus:border-civic-400;
-}
-
-.label {
-  @apply block text-sm font-medium text-slate-700 mb-1;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

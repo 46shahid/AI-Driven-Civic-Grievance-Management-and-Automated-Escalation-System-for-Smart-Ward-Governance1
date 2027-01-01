@@ -1,11 +1,12 @@
 from pydantic import BaseModel, EmailStr
 from app.models.user import UserRole
+from app.schemas.auth import NewPassword
 
 
 class UserCreateByAdmin(BaseModel):
     name: str
     email: EmailStr
-    password: str
+    password: NewPassword
     role: UserRole
     department_id: int | None = None
 

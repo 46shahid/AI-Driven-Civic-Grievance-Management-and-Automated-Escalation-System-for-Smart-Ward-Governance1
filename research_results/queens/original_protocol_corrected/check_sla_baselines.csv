@@ -1,0 +1,4 @@
+model,roc_auc,pr_auc
+Historical rate lookup (type + descriptor),0.6283618114720003,0.36572648987023915
+"GB: type, descriptor, place, time only",0.6943904656661914,0.4512855133272802
+GB: full (+ backlog and nearby open complaints),0.7091702529900753,0.4743710431620708

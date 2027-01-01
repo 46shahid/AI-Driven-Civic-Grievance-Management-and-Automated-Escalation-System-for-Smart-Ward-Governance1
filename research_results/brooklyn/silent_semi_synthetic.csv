@@ -1,0 +1,4 @@
+method,false_alarm_rate_test,detected_at_30pct_drop,detected_at_50pct_drop,detected_at_70pct_drop,district_weeks_tested
+"Proposed: NB tail, citywide-adjusted",0.07142857142857142,0.8087301587301587,0.9976190476190476,1.0,378
+"NB tail, own history only",0.21693121693121692,0.830952380952381,0.9698412698412698,1.0,378
+Rule: share of 8-week mean,0.24867724867724866,0.8775132275132275,0.9761904761904762,0.9997354497354497,378

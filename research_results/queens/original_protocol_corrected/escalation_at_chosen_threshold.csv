@@ -1,0 +1,2 @@
+threshold,breaches_flagged_early_pct,precision_pct,false_alarms_per_100,escalations_per_day,median_hours_earlier,total_hours_earlier
+0.25999999999999995,71.2654532967033,37.874709129899166,30.85429413097666,221.20123668020497,69.71798611111112,1254796.078888889

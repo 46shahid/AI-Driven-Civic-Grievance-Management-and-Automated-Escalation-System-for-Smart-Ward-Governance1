@@ -1,37 +1,30 @@
-import React, { useEffect, useState } from "react";
-import { FileText, Clock, AlertTriangle, ArrowUpRight, CheckCircle2 } from "lucide-react";
-import { StatCard } from "../../components/StatCard";
-import { LoadingState } from "../../components/LoadingState";
+import React from "react";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, FileText } from "lucide-react";
 import { getDepartmentDashboard } from "../../services/dashboard";
+import { useAsync } from "../../hooks/useAsync";
+import { ChartCard, toData } from "../../components/charts";
+import { SlaRiskPanel } from "../../components/RiskPanels";
+import { ErrorState, PageHeader, Skeleton, StatCard } from "../../components/ui";
+import { byPriorityOrder, humanize } from "../../utils/format";
 
 export const HeadDashboard: React.FC = () => {
-  const [data, setData] = useState<any>(null);
-  useEffect(() => { getDepartmentDashboard().then(setData); }, []);
-  if (!data) return <LoadingState />;
-
+  const { data, error, reload } = useAsync<any>(getDepartmentDashboard);
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <Skeleton variant="cards" />;
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-800">Department Head Dashboard</h1>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <StatCard label="Department Complaints" value={data.departmentComplaintCount} icon={<FileText className="w-8 h-8" />} />
-        <StatCard label="Pending Acknowledgement" value={data.pendingAcknowledgement} icon={<Clock className="w-8 h-8" />} accent="text-amber-600" />
-        <StatCard label="Overdue" value={data.overdue} icon={<AlertTriangle className="w-8 h-8" />} accent="text-red-600" />
-        <StatCard label="Escalated" value={data.escalated} icon={<ArrowUpRight className="w-8 h-8" />} accent="text-red-600" />
-        <StatCard label="Resolved" value={data.resolved} icon={<CheckCircle2 className="w-8 h-8" />} accent="text-green-600" />
+    <>
+      <PageHeader title="Dashboard" description="How your department is doing." />
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <StatCard label="Complaints" value={data.departmentComplaintCount} icon={<FileText className="h-5 w-5" />} to="/head/complaints" />
+        <StatCard label="Awaiting acknowledgement" value={data.pendingAcknowledgement} icon={<Clock className="h-5 w-5" />} tone="warn" />
+        <StatCard label="Overdue" value={data.overdue} icon={<AlertTriangle className="h-5 w-5" />} tone="bad" />
+        <StatCard label="Escalated" value={data.escalated} icon={<ArrowUpRight className="h-5 w-5" />} tone="bad" to="/head/escalations" />
+        <StatCard label="Resolved" value={data.resolved} icon={<CheckCircle2 className="h-5 w-5" />} tone="good" to="/head/complaints?view=resolved" />
       </div>
-      {data.priorityDistribution && (
-        <div className="card">
-          <h2 className="font-semibold text-slate-800 mb-3">Priority Distribution</h2>
-          <div className="grid grid-cols-4 gap-3 text-center text-sm">
-            {Object.entries(data.priorityDistribution).map(([k, v]: any) => (
-              <div key={k} className="rounded-lg bg-slate-50 p-3">
-                <p className="text-slate-400">{k}</p>
-                <p className="text-lg font-semibold text-civic-700">{v}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+      <div className="space-y-6">
+        {data.priorityDistribution && <ChartCard title="Complaints by priority" data={toData(byPriorityOrder(data.priorityDistribution), humanize)} sort={false} />}
+        <SlaRiskPanel />
+      </div>
+    </>
   );
 };
