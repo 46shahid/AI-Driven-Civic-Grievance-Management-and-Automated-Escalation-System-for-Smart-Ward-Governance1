@@ -54,7 +54,7 @@ export const UsersPage: React.FC = () => {
             <Field label="Temporary password" hint={PASSWORD_HINT}><input className="input" type="password" required minLength={PASSWORD_MIN} value={form.password} onChange={set("password")} autoComplete="new-password" /></Field>
             <Field label="Role"><select className="input" value={form.role} onChange={set("role")}>{["OFFICER", "DEPARTMENT_HEAD", "ADMIN", "CITIZEN"].map((r) => <option key={r} value={r}>{ROLE[r]}</option>)}</select></Field>
             <Field label="Department" hint={staff ? "Officers and heads need one to receive complaints." : undefined}><select className="input" required={staff} value={form.department_id} onChange={set("department_id")}><option value="">None</option>{data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
-            <div className="flex items-end gap-3 sm:col-span-2"><button className="btn-primary" disabled={busy}>Create user</button><button type="button" className="btn-secondary" onClick={() => setAdding(false)}>Cancel</button></div>
+            <div className="flex items-end gap-3 sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Create user</button><button type="button" className="btn-secondary" onClick={() => setAdding(false)}>Cancel</button></div>
           </form>
         </Card>
       )}

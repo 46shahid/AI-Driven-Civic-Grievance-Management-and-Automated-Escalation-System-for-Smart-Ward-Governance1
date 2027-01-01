@@ -39,6 +39,7 @@ from scipy.stats import nbinom, poisson
 
 from ml import bengaluru
 from ml.common import SEED
+from ml.paths import project_path
 from ml.run_all import md_table
 
 GUARD, HORIZON, MUTE, BUDGET, LIMIT = 4, 4, 4, 2.0, 3.0
@@ -204,7 +205,7 @@ def test(args, chosen: str) -> dict:
                 keep[label] = h[-1]; speed.append({"method": label, **{f"within_{i + 1}_weeks": h[i].mean() for i in range(HORIZON)}})
                 for lo, hi in ((0, 5), (5, 10), (10, 20), (20, np.inf)):
                     k = (size >= lo) & (size < hi)
-                    vol.append({"method": label, "expected_per_week": f"{lo}+" if hi == np.inf else f"{lo} to {hi}", "cases": int(k.sum()), "detected_50pct": h[-1][k].mean() if k.any() else np.nan})
+                    vol.append({"method": label, "expected_per_week": f"{lo}+" if np.isinf(hi) else f"{lo} to {hi}", "cases": int(k.sum()), "detected_50pct": h[-1][k].mean() if k.any() else np.nan})
         rows.append(r)
     rng = np.random.default_rng(SEED); ci = []
     for a, b in ((chosen, CURRENT), (chosen, plans[2][0]), (plans[3][0], plans[4][0])):
@@ -239,7 +240,7 @@ def main(argv=None):
     ap.add_argument("--stage", choices=["select", "test"], required=True); ap.add_argument("--data", default="data/bengaluru.csv.gz")
     ap.add_argument("--out", default="results/small_wards"); ap.add_argument("--channels", choices=["all", "resident"], default="all")
     ap.add_argument("--jobs", type=int, default=4)
-    a = ap.parse_args(argv); out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    a = ap.parse_args(argv); a.data, out = project_path(a.data), project_path(a.out); out.mkdir(parents=True, exist_ok=True)
     if bengaluru.digest(a.data) != bengaluru.SHA256:
         raise SystemExit("input does not match the pinned version")
     if a.stage == "select":

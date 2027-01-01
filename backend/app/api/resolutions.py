@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.database import get_db
 from app.core.deps import can_view_complaint, require_roles, viewable_complaint
 from app.models.user import User, UserRole
@@ -32,14 +33,14 @@ def resolve_complaint(complaint_id: int, payload: ResolveComplaintRequest, db: S
     resolution = db.query(Resolution).filter(Resolution.complaint_id == complaint_id).first()
     if resolution:  # resolving again after the citizen reopened it: the latest resolution replaces the old one
         resolution.resolved_by, resolution.description = current_user.id, payload.description
-        resolution.evidence_url, resolution.created_at = payload.evidence_url, datetime.utcnow()
+        resolution.evidence_url, resolution.created_at = payload.evidence_url, utcnow()
     else:
         resolution = Resolution(complaint_id=complaint_id, resolved_by=current_user.id, description=payload.description, evidence_url=payload.evidence_url)
         db.add(resolution)
 
     resolution.evidence_check, resolution.evidence_hash = evidence_check, evidence_hash
     complaint.status = ComplaintStatus.RESOLVED
-    complaint.resolved_at = datetime.utcnow()
+    complaint.resolved_at = utcnow()
 
     assignment = db.query(ComplaintAssignment).filter(ComplaintAssignment.complaint_id == complaint_id).order_by(ComplaintAssignment.id.desc()).first()
     if assignment:
@@ -98,7 +99,7 @@ def reopen_complaint(complaint_id: int, payload: ReopenComplaintRequest, db: Ses
     if complaint.status != ComplaintStatus.RESOLVED:
         raise HTTPException(status_code=400, detail="Only a resolved complaint can be reopened")
 
-    now = datetime.utcnow()
+    now = utcnow()
     assignment = db.query(ComplaintAssignment).filter(ComplaintAssignment.complaint_id == complaint_id).order_by(ComplaintAssignment.id.desc()).first()
     complaint.status = ComplaintStatus.IN_PROGRESS
     complaint.resolved_at = None

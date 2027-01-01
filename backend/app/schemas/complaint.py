@@ -50,6 +50,12 @@ class ComplaintOut(BaseModel):
         from_attributes = True
 
 
+class ComplaintPage(BaseModel):
+    items: list[ComplaintOut]
+    total: int              # matches in the chosen view, on all pages
+    counts: dict[str, int]  # matches in every view
+
+
 class StatusUpdateRequest(BaseModel):
     status: ComplaintStatus
     description: str | None = None

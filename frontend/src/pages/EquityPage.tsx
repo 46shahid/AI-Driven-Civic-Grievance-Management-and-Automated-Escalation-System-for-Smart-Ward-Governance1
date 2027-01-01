@@ -42,7 +42,7 @@ export const EquityPage: React.FC = () => {
             <Card title="Gap in late rate"><p className="text-3xl font-semibold tabular-nums">{data.lateRateGap === null ? "–" : `${Math.round(data.lateRateGap * 100)} points`}</p><p className="mt-2 text-[13px] text-muted">{data.lateRateGap === null ? `Needs two wards with ${data.minOutcomes} finished complaints each.` : "Between the wards with the highest and lowest share of late complaints."}</p></Card>
           </div>
           <div className="card !p-0">
-            <div tabIndex={0} role="region" aria-label="Wards table" className="overflow-x-auto rounded-2xl">
+            <div tabIndex={0} role="region" aria-label="Wards table" className="overflow-x-auto rounded-2xl"> {/* NOSONAR: keyboard users need focus here to scroll the table sideways */}
               <table className="w-full min-w-[760px] text-sm">
                 <caption className="sr-only">Reporting and service by ward</caption>
                 <thead className="border-b border-line text-left text-[13px] text-muted"><tr>{["Ward", `Last ${data.weeksOfHistory + 1} weeks`, "Last week / expected", "Reporting", "Finished late", "Median time to resolve"].map((h) => <th key={h} scope="col" className="px-5 py-3 font-medium">{h}</th>)}</tr></thead>

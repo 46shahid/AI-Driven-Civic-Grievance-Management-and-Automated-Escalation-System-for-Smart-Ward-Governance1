@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, PlayCircle, RotateCcw } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -124,7 +124,7 @@ export const ComplaintDetailPage: React.FC = () => {
             </dl>
             {images.length > 0 && (
               <ul className="mt-5 flex flex-wrap gap-3">
-                {images.map((img, i) => <li key={i}><a href={img.storage_url} target="_blank" rel="noreferrer" className="block rounded-xl"><img src={img.storage_url} alt={`Report photo ${i + 1}`} className="h-36 w-36 rounded-xl border border-line object-cover" /></a></li>)}
+                {images.map((img, i) => <li key={i}><a href={img.storage_url} target="_blank" rel="noreferrer" className="block rounded-xl"><img src={img.storage_url} alt={`The reported issue, ${i + 1} of ${images.length}`} className="h-36 w-36 rounded-xl border border-line object-cover" /></a></li>)}
               </ul>
             )}
           </Card>
@@ -195,7 +195,7 @@ const ResolveForm: React.FC<{ busy: boolean; onSubmit: (text: string, file: File
         <Field label="Photo of the finished work (optional)" hint="JPG, PNG or WEBP. The photo is checked for reuse.">
           <input type="file" accept="image/jpeg,image/png,image/webp" className="input file:mr-3 file:rounded-lg file:border-0 file:bg-raised file:px-3 file:py-1 file:text-sm file:text-ink" onChange={(e) => setFile(e.target.files?.[0] || null)} />
         </Field>
-        <button className="btn-primary" disabled={busy || text.trim().length < 3}>{busy ? "Sending…" : "Mark as resolved"}</button>
+        <button type="submit" className="btn-primary" disabled={busy || text.trim().length < 3}>{busy ? "Sending…" : "Mark as resolved"}</button>
       </form>
     </Card>
   );
@@ -204,6 +204,8 @@ const ResolveForm: React.FC<{ busy: boolean; onSubmit: (text: string, file: File
 const ConfirmFix: React.FC<{ busy: boolean; onClose: () => void; onReopen: (reason: string) => Promise<boolean> }> = ({ busy, onClose, onReopen }) => {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (open) field.current?.focus(); }, [open]);
   return (
     <Card title="Is the issue fixed?" description="Check the place and the officer's evidence first." className="!border-brand/40">
       {!open ? (
@@ -213,9 +215,9 @@ const ConfirmFix: React.FC<{ busy: boolean; onClose: () => void; onReopen: (reas
         </div>
       ) : (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onReopen(reason.trim()); }}>
-          <Field label="What is still wrong?" hint="At least 5 characters"><textarea autoFocus required minLength={5} className="input min-h-[90px]" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <Field label="What is still wrong?" hint="At least 5 characters"><textarea ref={field} required minLength={5} className="input min-h-[90px]" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           <div className="flex flex-wrap gap-3">
-            <button className="btn-primary" disabled={busy || reason.trim().length < 5}>Send back to the officer</button>
+            <button type="submit" className="btn-primary" disabled={busy || reason.trim().length < 5}>Send back to the officer</button>
             <button type="button" className="btn-secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
           </div>
         </form>

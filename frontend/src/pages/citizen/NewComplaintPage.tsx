@@ -110,7 +110,7 @@ export const NewComplaintPage: React.FC = () => {
             <H>Add a photo</H>
             <label className="flex h-64 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-line bg-raised/50 text-center transition-colors focus-within:border-brand hover:border-brand/60"
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
-              {preview ? <img src={preview} alt="Selected photo" className="h-full w-full object-contain" /> : (
+              {preview ? <img src={preview} alt="Preview of the chosen file" className="h-full w-full object-contain" /> : (
                 <><ImagePlus aria-hidden className="mb-3 h-8 w-8 text-muted" /><span className="text-sm font-medium">Choose a photo or drop it here</span><span className="mt-1 text-[13px] text-muted">JPG, PNG or WEBP. Optional.</span></>
               )}
               <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Photo of the issue" onChange={(e) => pick(e.target.files?.[0])} />

@@ -15,5 +15,5 @@ id=$(post /api/complaints '{"title":"Broken light","description":"The street lig
 curl -sf -H "Authorization: Bearer $token" "$api/api/complaints/$id" | grep -q "Broken light"
 
 for _ in 1 2 3 4 5 6; do code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"guess@example.com","password":"wrong"}' "$api/api/auth/login"); done
-[ "$code" = 429 ]   # repeated wrong passwords are stopped
+[[ "$code" = 429 ]]   # repeated wrong passwords are stopped
 echo "smoke test passed"

@@ -11,7 +11,7 @@ No deep-learning embeddings are used.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from math import radians, sin, cos, asin, sqrt
 from typing import Optional
 
@@ -19,6 +19,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.models.complaint import Complaint
 from app.models.complaint_location import ComplaintLocation
 from app.models.complaint_duplicate import ComplaintDuplicate
@@ -59,7 +60,7 @@ def find_duplicates(db: Session, complaint: Complaint, lookback_days: int = 30) 
     threshold = get_setting_float(db, "TEXT_SIMILARITY_THRESHOLD")
     radius = get_setting_float(db, "DUPLICATE_RADIUS_METERS")
 
-    since = datetime.utcnow() - timedelta(days=lookback_days)
+    since = utcnow() - timedelta(days=lookback_days)
     candidates = (
         db.query(Complaint, ComplaintLocation)
         .join(ComplaintLocation, ComplaintLocation.complaint_id == Complaint.id)

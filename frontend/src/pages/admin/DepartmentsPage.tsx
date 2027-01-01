@@ -26,7 +26,7 @@ export const DepartmentsPage: React.FC = () => {
         <form onSubmit={submit} className="grid items-end gap-4 sm:grid-cols-[1fr_1.5fr_auto]">
           <Field label="Name"><input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Description (optional)"><input className="input" value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
-          <button className="btn-primary" disabled={busy}>Add</button>
+          <button type="submit" className="btn-primary" disabled={busy}>Add</button>
         </form>
       </Card>
       <div className="card !p-0">

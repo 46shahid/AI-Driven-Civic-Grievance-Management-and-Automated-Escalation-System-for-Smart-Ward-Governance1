@@ -8,12 +8,13 @@ from __future__ import annotations
 import hashlib
 import hmac
 import math
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import HTTPException, Request
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.models.account_security import AuthAttempt
 
@@ -41,7 +42,7 @@ def _rules(email: str, address: str) -> list[tuple[str, int]]:
 
 def _take(db: Session, rules: list[tuple[str, int]], window: timedelta) -> tuple[list[int], int]:
     """Record one attempt per rule. Returns the new row ids and how many seconds to wait (0 = allowed)."""
-    now = datetime.utcnow()
+    now = utcnow()
     db.execute(delete(AuthAttempt).where(AuthAttempt.created_at < now - KEEP))
     rows = [AuthAttempt(key=key, created_at=now) for key, _ in rules]
     db.add_all(rows)

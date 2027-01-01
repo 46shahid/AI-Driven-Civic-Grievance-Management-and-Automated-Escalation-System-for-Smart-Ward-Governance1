@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import String, DateTime, ForeignKey, Text, Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.clock import utcnow
 from app.core.database import Base
 
 
@@ -20,10 +21,10 @@ class Escalation(Base):
     from_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     to_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
-    escalated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    escalated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     previous_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     new_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     status: Mapped[EscalationStatus] = mapped_column(SAEnum(EscalationStatus), default=EscalationStatus.OPEN)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     complaint: Mapped["Complaint"] = relationship("Complaint", back_populates="escalations")

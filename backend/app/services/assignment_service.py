@@ -4,10 +4,11 @@ No ML model is used for routing.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.models.department import Department
 from app.models.user import User, UserRole
 from app.models.complaint import Complaint
@@ -76,9 +77,9 @@ def assign_complaint(db: Session, complaint: Complaint) -> ComplaintAssignment |
     assignment = ComplaintAssignment(
         complaint_id=complaint.id,
         assigned_to=officer.id,
-        assigned_at=datetime.utcnow(),
+        assigned_at=utcnow(),
         assignment_status=AssignmentStatus.ASSIGNED,
-        acknowledgement_deadline=datetime.utcnow() + timedelta(hours=ack_hours),
+        acknowledgement_deadline=utcnow() + timedelta(hours=ack_hours),
     )
     db.add(assignment)
     db.commit()
@@ -115,7 +116,7 @@ def has_active_assignment(db: Session, complaint_id: int) -> bool:
 def assign_to_officer(db: Session, complaint: Complaint, officer: User) -> ComplaintAssignment:
     """Assign to a chosen officer with both deadlines set; the complaint moves to the officer's department."""
     from app.models.complaint import ComplaintStatus
-    now = datetime.utcnow()
+    now = utcnow()
     priority = getattr(complaint.priority, "value", complaint.priority) or "MEDIUM"
     assignment = ComplaintAssignment(
         complaint_id=complaint.id, assigned_to=officer.id, assigned_at=now,

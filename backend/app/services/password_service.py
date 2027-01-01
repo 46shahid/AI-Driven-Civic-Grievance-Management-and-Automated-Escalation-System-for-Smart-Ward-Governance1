@@ -4,11 +4,12 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models.account_security import PasswordReset
@@ -26,7 +27,7 @@ def _hash(token: str) -> str:
 
 def create_link(db: Session, user: User, minutes: int, created_by: int | None = None) -> str:
     """A new one-time link. Earlier unused links for this user stop working."""
-    now = datetime.utcnow()
+    now = utcnow()
     db.execute(update(PasswordReset).where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None)).values(used_at=now))
     token = secrets.token_urlsafe(32)
     db.add(PasswordReset(user_id=user.id, token_hash=_hash(token), created_by=created_by, created_at=now, expires_at=now + timedelta(minutes=minutes)))
@@ -38,13 +39,13 @@ def create_link(db: Session, user: User, minutes: int, created_by: int | None = 
 def set_password(db: Session, user: User, password: str) -> None:
     user.password_hash = hash_password(password)
     user.token_version += 1
-    db.execute(update(PasswordReset).where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None)).values(used_at=datetime.utcnow()))
+    db.execute(update(PasswordReset).where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None)).values(used_at=utcnow()))
     db.commit()
 
 
 def use_link(db: Session, token: str, password: str, address: str) -> bool:
     """Set the password if the link is valid. Marking it used first means it can only work once."""
-    now = datetime.utcnow()
+    now = utcnow()
     link = db.query(PasswordReset).filter(PasswordReset.token_hash == _hash(token)).first()
     if link is None:
         return False

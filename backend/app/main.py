@@ -49,8 +49,10 @@ def on_startup():
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     on_startup()
-    yield
-    stop_scheduler()
+    try:
+        yield
+    finally:
+        stop_scheduler()
 
 
 app = FastAPI(

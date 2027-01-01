@@ -96,7 +96,7 @@ ml/              research pipeline
 tests/           backend and ml
 ```
 
-The offline research models and the app's risk model are separate. New York data is never used to score complaints in the app.
+The research scripts read and write only inside the project folder. The offline research models and the app's risk model are separate. New York data is never used to score complaints in the app.
 
 ## Installation
 
@@ -138,9 +138,12 @@ Demo accounts, all with the password `Demo@123`. Do not load them on a public se
 **With Docker and PostgreSQL:**
 
 ```bash
-echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+printf 'JWT_SECRET=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" > .env
 docker compose up --build
 ```
+
+If you started Docker before `POSTGRES_PASSWORD` was required, your database keeps its old password, `civicai`. Put `POSTGRES_PASSWORD=civicai` in `.env` to keep
+your data, or delete the old database with `docker compose down -v`, which erases it.
 
 This runs the frontend's development server. For public use, serve a production build (`npm run build`) over HTTPS.
 
@@ -157,7 +160,7 @@ Set these in `backend/.env`. Never commit that file.
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `SESSION_MAX_HOURS` | Sign-out after inactivity, and in any case | `60`, `12` |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | Wrong passwords allowed per account and address | `5` in `15` minutes |
 | `LOGIN_MAX_FAILURES_PER_ADDRESS`, `REQUESTS_PER_HOUR_PER_ADDRESS` | Limits across accounts. Set to `0` if a proxy hides visitors' addresses. | `100`, `30` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for password reset links | off |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for password reset links. The server must support encryption (TLS). | off |
 | `APP_URL` | Address people open, used in reset links | `http://localhost:5173` |
 | `USE_SQLITE`, `SQLITE_PATH` | Use SQLite, and its file | `true`, `./civicai.db` |
 | `DATABASE_URL` | PostgreSQL address when `USE_SQLITE=false` | local server |
@@ -183,7 +186,7 @@ form `{ "success", "message", "data" }`.
 | Area | Endpoints |
 |---|---|
 | Accounts | `POST /api/auth/register`, `POST /api/auth/login`, `/refresh`, `/forgot-password`, `/reset-password`, `/change-password`, `/sign-out-everywhere`; `GET /api/auth/me`, `/options` |
-| Complaints | `GET, POST /api/complaints`; `GET, PUT, DELETE /api/complaints/{id}` |
+| Complaints | `GET, POST /api/complaints`; `GET, PUT, DELETE /api/complaints/{id}`. The list takes `view`, `q`, `sort`, `skip` and `limit` (up to 100), and returns `items`, `total` and `counts`. |
 | Workflow, under `/api/complaints/{id}` | `POST /assign`, `/reassign`, `/acknowledge`, `/status`, `/resolve`, `/close`, `/reopen` |
 | Details, under `/api/complaints/{id}` | `GET /assignment`, `/assignable-officers`, `/duplicates`, `/priority`, `/risk-explanation`, `/escalations`, `/resolution` |
 | Assistance | `POST /api/ai/analyze-image`, `POST /api/ai/generate-complaint`, `POST /api/uploads/image` |
@@ -231,12 +234,13 @@ Method in short:
 ## Testing
 
 ```bash
-pytest                              # 92 backend and ML tests, from the repository root
+pytest                              # 147 backend and ML tests, from the repository root
 cd frontend && npm run build        # type check and production build
 ```
 
 Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the backend tests there. GitHub runs both, the frontend build and a start of the Docker setup
-on every pull request (`.github/workflows/checks.yml`), and looks for known vulnerabilities every week.
+on every pull request (`.github/workflows/checks.yml`), and looks for known vulnerabilities every week. The checks install the exact versions in
+`.github/requirements.lock.txt`; its first lines say how to renew it after you change a requirements file.
 
 The interface was also checked in Chrome: every page for every role at 1440 pixels (light and dark), 768 (light) and 360 (dark), with
 automated accessibility rules (axe), plus a full complaint lifecycle. Automated rules do not replace testing with assistive technology users.

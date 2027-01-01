@@ -9,10 +9,8 @@ import { Card, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } from "..
 
 export const OfficerDashboard: React.FC = () => {
   const { data, error, reload } = useAsync(async () => {
-    const [stats, complaints] = await Promise.all([getOfficerDashboard(), listComplaints()]);
-    const next = complaints.filter((c) => !["RESOLVED", "CLOSED", "REJECTED"].includes(c.status))
-      .sort((a, b) => Number(b.status === "ESCALATED") - Number(a.status === "ESCALATED") || (b.priority_score || 0) - (a.priority_score || 0)).slice(0, 6);
-    return { stats, next };
+    const [stats, open] = await Promise.all([getOfficerDashboard(), listComplaints({ view: "open", sort: "next", limit: 6 })]);
+    return { stats, next: open.items };
   });
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <Skeleton variant="cards" />;

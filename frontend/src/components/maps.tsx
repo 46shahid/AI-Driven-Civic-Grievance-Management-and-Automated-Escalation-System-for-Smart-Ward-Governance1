@@ -100,7 +100,7 @@ const FitTo: React.FC<{ bounds: L.LatLngBounds }> = ({ bounds }) => {
 export const HeatMap: React.FC<{ points: MapPoint[] }> = ({ points }) => {
   const { dark } = useTheme();
   const [category, setCategory] = useState("");
-  const categories = useMemo(() => [...new Set(points.map((p) => p.category))].sort(), [points]);
+  const categories = useMemo(() => [...new Set(points.map((p) => p.category))].sort((a, b) => a.localeCompare(b)), [points]);
   const shown = useMemo(() => points.filter((p) => !category || p.category === category), [points, category]);
   const grid = useMemo(() => (shown.length ? bin(shown) : null), [shown]);
   if (!grid) return <EmptyState title="No locations to show" />;
@@ -112,7 +112,7 @@ export const HeatMap: React.FC<{ points: MapPoint[] }> = ({ points }) => {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-[13px] text-muted">Category
+        <label className="flex items-center gap-2 text-[13px] text-muted">Category{" "}
           <select className="input w-auto" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">All</option>{categories.map((c) => <option key={c}>{c}</option>)}
           </select>

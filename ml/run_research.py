@@ -12,7 +12,6 @@ import hashlib
 import json
 import platform
 import time
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -26,6 +25,7 @@ from ml import breach, calibration, equity, explain, inflation, recurrence, sile
 from ml.common import SEED, best_f1_threshold, bootstrap_ci, scores
 from ml.features import build_features
 from ml.nyc311 import load
+from ml.paths import project_path
 from ml.run_all import BLUE, GREY, ORANGE, md_table, style
 from ml.sla_model import CAT_COLS, NUM_COLS
 
@@ -63,14 +63,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if bool(a.data) == a.synthetic:
         ap.error("give exactly one of --data or --synthetic")
-    out = Path(a.out); out.mkdir(parents=True, exist_ok=True); style(); t0 = time.time()
+    out = project_path(a.out); out.mkdir(parents=True, exist_ok=True); style(); t0 = time.time()
     log = lambda m: print(f"[{time.time()-t0:5.0f}s] {m}", flush=True)
 
     if a.synthetic:
         from ml.synthetic import make
         src = out / "synthetic_input.csv"; make(5000, seed=SEED).to_csv(src, index=False)
     else:
-        src = Path(a.data)
+        src = project_path(a.data)
     digest = hashlib.sha256(src.read_bytes()).hexdigest()
     cache = out / f"features_{digest[:12]}.pkl"
     feat = pd.read_pickle(cache) if cache.exists() else build_features(load(str(src)))

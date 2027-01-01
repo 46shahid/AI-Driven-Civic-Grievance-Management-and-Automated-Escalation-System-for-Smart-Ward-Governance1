@@ -1,9 +1,8 @@
-from datetime import datetime
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.models.user import User, UserRole
@@ -35,7 +34,7 @@ def citizen_dashboard(db: Session = Depends(get_db), current_user: User = Depend
 @router.get("/officer")
 def officer_dashboard(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.OFFICER))):
     q = db.query(ComplaintAssignment).filter(ComplaintAssignment.assigned_to == current_user.id)
-    now = datetime.utcnow()
+    now = utcnow()
     assigned = q.count()
     awaiting_ack = q.filter(ComplaintAssignment.assignment_status == AssignmentStatus.ASSIGNED, ComplaintAssignment.acknowledged_at.is_(None)).count()
     acknowledged = q.filter(ComplaintAssignment.assignment_status == AssignmentStatus.ACKNOWLEDGED).count()
@@ -58,7 +57,7 @@ def department_dashboard(db: Session = Depends(get_db), current_user: User = Dep
     ).count()
     overdue = db.query(ComplaintAssignment).join(Complaint, Complaint.id == ComplaintAssignment.complaint_id).filter(
         Complaint.department_id == current_user.department_id,
-        ComplaintAssignment.acknowledgement_deadline < datetime.utcnow(), ComplaintAssignment.acknowledged_at.is_(None),
+        ComplaintAssignment.acknowledgement_deadline < utcnow(), ComplaintAssignment.acknowledged_at.is_(None),
     ).count()
     escalated = q.filter(Complaint.status == ComplaintStatus.ESCALATED).count()
     resolved = q.filter(Complaint.status.in_([ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED])).count()

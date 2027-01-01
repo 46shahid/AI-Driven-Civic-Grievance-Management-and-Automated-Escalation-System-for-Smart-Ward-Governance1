@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.clock import utcnow
 from app.core.database import Base
 
 
@@ -15,6 +16,6 @@ class Resolution(Base):
     evidence_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     evidence_hash: Mapped[str | None] = mapped_column(String(16), nullable=True)
     evidence_check: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     complaint: Mapped["Complaint"] = relationship("Complaint", back_populates="resolution")

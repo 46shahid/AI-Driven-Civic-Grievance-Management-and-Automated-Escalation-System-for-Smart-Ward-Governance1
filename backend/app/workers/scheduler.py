@@ -14,11 +14,12 @@ and by the new deadline that every resolution escalation sets (resolution).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.database import SessionLocal
 from app.models.complaint import Complaint, ComplaintStatus, Priority
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
@@ -60,7 +61,7 @@ def _has_open_escalation(db: Session, complaint_id: int, reason_snippet: str) ->
 
 
 def check_acknowledgement_deadlines(db: Session) -> int:
-    now = datetime.utcnow()
+    now = utcnow()
     overdue = (
         db.query(ComplaintAssignment)
         .filter(
@@ -129,7 +130,7 @@ def check_acknowledgement_deadlines(db: Session) -> int:
 
 
 def check_resolution_deadlines(db: Session) -> int:
-    now = datetime.utcnow()
+    now = utcnow()
     overdue = (
         db.query(ComplaintAssignment)
         .filter(

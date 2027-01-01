@@ -2,9 +2,9 @@
 Core complaint lifecycle endpoints: create (full AI + duplicate + priority +
 assignment pipeline), list, get, update, delete, status change.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -24,8 +24,9 @@ from app.models.notification import Notification
 from app.models.status_history import StatusHistory
 from app.models.audit_log import AuditLog
 from app.models.department import Department
-from app.schemas.complaint import ComplaintCreate, ComplaintOut, ComplaintUpdate, StatusUpdateRequest
+from app.schemas.complaint import ComplaintCreate, ComplaintOut, ComplaintPage, ComplaintUpdate, StatusUpdateRequest
 from app.schemas.common import ApiResponse
+from app.services.complaint_list import SORTS, VIEWS, ComplaintSort, ComplaintView, count_views, search, visible_complaints
 from app.services.duplicate_service import find_duplicates
 from app.services.priority_service import calculate_priority
 from app.services.assignment_service import assign_complaint
@@ -147,29 +148,21 @@ def create_complaint(
     return ApiResponse(data=ComplaintOut.model_validate(complaint), message="Complaint created successfully")
 
 
-@router.get("", response_model=ApiResponse[list[ComplaintOut]])
+@router.get("", response_model=ApiResponse[ComplaintPage])
 def list_complaints(
-    status_filter: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
+    view: ComplaintView = ComplaintView.ALL,
+    q: str = Query("", max_length=100, description="Words in the title, description or category, or a complaint number"),
+    sort: ComplaintSort = ComplaintSort.NEWEST,
+    skip: int = Query(0, ge=0, le=10_000_000),
+    limit: int = Query(25, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(Complaint)
-    if current_user.role == UserRole.CITIZEN:
-        query = query.filter(Complaint.citizen_id == current_user.id)
-    elif current_user.role == UserRole.OFFICER:
-        assigned_ids = [a.complaint_id for a in db.query(ComplaintAssignment).filter(ComplaintAssignment.assigned_to == current_user.id).all()]
-        query = query.filter(Complaint.id.in_(assigned_ids or [-1]))
-    elif current_user.role == UserRole.DEPARTMENT_HEAD:
-        query = query.filter(Complaint.department_id == current_user.department_id)
-    # ADMIN sees all
-
-    if status_filter:
-        query = query.filter(Complaint.status == status_filter)
-
-    items = query.order_by(Complaint.created_at.desc()).offset(skip).limit(limit).all()
-    return ApiResponse(data=[ComplaintOut.model_validate(c) for c in items])
+    """One page of the complaints this person may see, with the number of matches in every view."""
+    query = search(visible_complaints(db, current_user), q)
+    counts = count_views(query)
+    items = query.filter(VIEWS[view]).order_by(*SORTS[sort]).offset(skip).limit(limit).all()
+    return ApiResponse(data=ComplaintPage(items=items, total=counts[view], counts=counts))
 
 
 @router.get("/{complaint_id}")

@@ -31,6 +31,7 @@ from math import factorial
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_assignment import ComplaintAssignment
 from app.models.escalation import Escalation, EscalationStatus
@@ -85,7 +86,7 @@ _lock = threading.Lock()
 # ---------------------------------------------------------------- labels
 def breach_label(db: Session, c: Complaint, now: datetime | None = None) -> int | None:
     """1 = missed its target (late, deadline-escalated or reopened), 0 = resolved in time, None = not known yet."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     from app.models.status_history import StatusHistory
     if db.query(StatusHistory).filter(StatusHistory.complaint_id == c.id, StatusHistory.status == "COMPLAINT_REOPENED").first():
         return 1  # the citizen said the first fix did not work: the service level was not met
@@ -110,7 +111,7 @@ def breach_label(db: Session, c: Complaint, now: datetime | None = None) -> int 
 
 # ---------------------------------------------------------------- features
 def features(db: Session, c: Complaint) -> dict:
-    t = c.created_at or datetime.utcnow()
+    t = c.created_at or utcnow()
     dept_open = 0
     if c.department_id:
         dept_open = (
@@ -159,7 +160,7 @@ def train(db: Session) -> dict:
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.metrics import roc_auc_score
 
-    now = datetime.utcnow()
+    now = utcnow()
     rows, ys, times = [], [], []
     for c in db.query(Complaint).order_by(Complaint.created_at).all():
         y = breach_label(db, c, now)
@@ -281,7 +282,7 @@ def apply_risk(db: Session, c: Complaint) -> float:
         complaint_id=c.id, to_user_id=head.id if head else None,
         reason=f"{EARLY_WARNING_TAG}: predicted risk {risk:.0%} of missing the service target "
                f"(threshold {threshold:.0%}). {note}",
-        escalated_at=datetime.utcnow(), status=EscalationStatus.OPEN,
+        escalated_at=utcnow(), status=EscalationStatus.OPEN,
     ))
     db.commit()
     log_event(db, c.id, "PREDICTIVE_ESCALATION", f"Flagged early to the Department Head: risk {risk:.0%} >= {threshold:.0%}.")

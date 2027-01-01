@@ -11,8 +11,9 @@ Creates:
 Run with:  python seed.py
 """
 import random
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+from app.core.clock import utcnow
 from app.core.database import SessionLocal
 import app.main  # noqa: F401  creates or updates the tables before seeding
 from app.core.security import hash_password
@@ -172,7 +173,7 @@ def run():
             print("Complaints already seeded. Skipping complaint seeding.")
             return
 
-        now = datetime.utcnow()
+        now = utcnow()
 
         for idx, sample in enumerate(SAMPLE_COMPLAINTS):
             citizen = random.choice(citizens)
@@ -294,7 +295,7 @@ def seed_history(n: int = 400, seed: int = 7) -> None:
             print("History already seeded. Skipping.")
             return
         citizens = db.query(User).filter(User.role == UserRole.CITIZEN).all()
-        now = datetime.utcnow()
+        now = utcnow()
         cats = list(HISTORY_LATE_PROB)
         for i in range(n):
             cat = rng.choice(cats)

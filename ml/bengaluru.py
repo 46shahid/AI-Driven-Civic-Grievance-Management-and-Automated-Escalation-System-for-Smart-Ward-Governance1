@@ -27,6 +27,7 @@ import pandas as pd
 from scipy.stats import nbinom, poisson
 
 from ml.common import SEED
+from ml.paths import project_path
 from ml.run_all import md_table
 from ml.silent import WINDOW, evaluate
 
@@ -177,10 +178,9 @@ def main(argv=None):
     ap.add_argument("--data", default="data/bengaluru.csv.gz"); ap.add_argument("--out", default="results/bengaluru")
     ap.add_argument("--year", type=int, choices=range(2021, 2026)); ap.add_argument("--channels", choices=["all", "resident"], default="all")
     ap.add_argument("--download", action="store_true"); ap.add_argument("--report", action="store_true")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(argv); a.data, out = project_path(a.data), project_path(a.out)
     if a.download:
         download(a.data)
-    out = Path(a.out)
     if a.year:
         if digest(a.data) != SHA256:
             raise SystemExit("input does not match the pinned version")

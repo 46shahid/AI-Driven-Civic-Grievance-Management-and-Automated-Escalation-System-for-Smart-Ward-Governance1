@@ -89,7 +89,7 @@ export const AppLayout: React.FC = () => {
       <aside className={`fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-200 lg:flex ${shell} ${collapsed ? "w-[72px]" : "w-60"}`}>{sidebar(collapsed)}</aside>
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-navy/60 backdrop-blur-sm" onClick={() => setDrawer(false)} />
+          <button type="button" tabIndex={-1} aria-hidden className="absolute inset-0 h-full w-full cursor-default bg-navy/60 backdrop-blur-sm" onClick={() => setDrawer(false)} />
           <aside className={`absolute inset-y-0 left-0 flex w-72 max-w-[85%] animate-rise shadow-pop ${shell}`}>
             <button autoFocus onClick={() => setDrawer(false)} aria-label="Close menu" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-xl text-white hover:bg-white/10"><X className="h-5 w-5" /></button>
             {sidebar(false)}

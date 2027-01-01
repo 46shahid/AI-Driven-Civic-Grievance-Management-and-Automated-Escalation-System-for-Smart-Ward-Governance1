@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Database
-    DATABASE_URL: str = "postgresql+psycopg2://civicai:civicai@localhost:5432/civicai"
+    DATABASE_URL: str = "postgresql+psycopg2://localhost:5432/civicai"
     USE_SQLITE: bool = True
     SQLITE_PATH: str = "./civicai.db"
 
@@ -39,7 +39,6 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
-    SMTP_STARTTLS: bool = True
 
     # AI
     AI_MODE: str = "demo"  # demo | live

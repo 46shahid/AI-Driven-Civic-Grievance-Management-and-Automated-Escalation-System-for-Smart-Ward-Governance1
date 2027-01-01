@@ -22,7 +22,7 @@ export const AnalyticsPage: React.FC = () => {
   }, [admin]);
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <Skeleton variant="cards" />;
-  const trend = Object.fromEntries(Object.entries(data.complaints.monthlyTrend as Record<string, number>).sort());
+  const trend = Object.fromEntries(Object.entries(data.complaints.monthlyTrend as Record<string, number>).sort(([a], [b]) => a.localeCompare(b)));
   return (
     <>
       <PageHeader title="Analytics" description={admin ? "All departments." : "Your department."} />

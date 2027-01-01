@@ -16,6 +16,7 @@ import numpy as np
 from scipy.stats import nbinom, poisson
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_assignment import ComplaintAssignment
 from app.models.escalation import Escalation
@@ -75,7 +76,7 @@ def sustained_signals(counts: np.ndarray) -> list[dict]:
 
 
 def ward_equity(db: Session, now: datetime | None = None, department_id: int | None = None) -> dict:
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     q = db.query(Complaint.id, Complaint.ward_id, Complaint.created_at, Complaint.resolved_at, Complaint.status).filter(Complaint.ward_id.isnot(None))
     if department_id is not None:
         q = q.filter(Complaint.department_id == department_id)

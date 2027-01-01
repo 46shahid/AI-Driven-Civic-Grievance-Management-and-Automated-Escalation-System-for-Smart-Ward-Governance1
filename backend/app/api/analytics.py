@@ -1,9 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import extract, func
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.models.user import User, UserRole
@@ -27,7 +28,7 @@ def _scope(db: Session, current_user: User):
 def complaints_analytics(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
     q = _scope(db, current_user)
     by_category = dict(q.with_entities(Complaint.category, func.count(Complaint.id)).group_by(Complaint.category).all())
-    six_months_ago = datetime.utcnow() - timedelta(days=180)
+    six_months_ago = utcnow() - timedelta(days=180)
     year, month = extract("year", Complaint.created_at), extract("month", Complaint.created_at)  # works on SQLite and PostgreSQL
     monthly = {f"{int(y):04d}-{int(m):02d}": n for y, m, n in
                q.filter(Complaint.created_at >= six_months_ago).with_entities(year, month, func.count(Complaint.id)).group_by(year, month).all()}

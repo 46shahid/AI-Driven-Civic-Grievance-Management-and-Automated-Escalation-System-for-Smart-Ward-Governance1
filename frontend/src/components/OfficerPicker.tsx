@@ -44,7 +44,7 @@ export const OfficerPicker: React.FC<{ complaintId: number; currentOfficerId?: n
             </select>
           </Field>
           {moving && <Field label="Reason (optional)"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
-          <button className={moving ? "btn-secondary" : "btn-primary"} disabled={busy}>{moving ? "Reassign" : "Assign"}</button>
+          <button type="submit" className={moving ? "btn-secondary" : "btn-primary"} disabled={busy}>{moving ? "Reassign" : "Assign"}</button>
         </form>
       )}
     </Card>

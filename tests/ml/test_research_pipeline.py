@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ml import breach, equity, inflation, recurrence, run_research, silent, workload
+from ml import breach, equity, inflation, paths, recurrence, run_research, silent, workload
 from ml.calibration import ece
 from ml.features import _ts, add_recent_count, build_features
 from ml.nyc311 import load
@@ -82,7 +82,16 @@ def test_silent_tail_and_simulations():
     assert set(workload.run(range(2)).columns) >= {"late_pct", "workload_cv"}
 
 
-def test_full_run_is_labelled_synthetic(tmp_path):
+def test_files_stay_inside_the_project(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "ROOT", str((tmp_path / "project").resolve())); monkeypatch.chdir(tmp_path)
+    assert paths.project_path("project/results/a.csv") == (tmp_path / "project/results/a.csv").resolve()
+    for outside in ("project/../other", "project-2/a", str(tmp_path)):
+        with pytest.raises(SystemExit):
+            paths.project_path(outside)
+
+
+def test_full_run_is_labelled_synthetic(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "ROOT", str(tmp_path.resolve()))
     out = tmp_path / "r"
     run_research.main(["--synthetic", "--out", str(out), "--boot", "30"])
     report = (out / "REPORT.md").read_text()

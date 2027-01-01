@@ -54,7 +54,7 @@ export const SettingsPage: React.FC = () => {
           const dirty = fields.map(([k]) => k).filter((k) => changed.includes(k));
           return (
             <Card key={title} title={title} description={description}>
-              <form onSubmit={(e) => { e.preventDefault(); save(dirty); }}>
+              <form onSubmit={(e) => { e.preventDefault(); void save(dirty); }}>
                 <div className="grid gap-5 sm:grid-cols-2">
                   {fields.filter(([k]) => k in saved).map(([key, label, hint]) => {
                     const value = draft[key] ?? saved[key];
@@ -68,7 +68,7 @@ export const SettingsPage: React.FC = () => {
                     );
                   })}
                 </div>
-                <button className="btn-primary mt-6" disabled={busy || dirty.length === 0}>Save changes</button>
+                <button type="submit" className="btn-primary mt-6" disabled={busy || dirty.length === 0}>Save changes</button>
               </form>
             </Card>
           );

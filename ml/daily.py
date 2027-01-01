@@ -9,7 +9,6 @@ The proposed model is ranked by its score before calibration, which has the same
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,6 +16,7 @@ import pandas as pd
 from ml import breach
 from ml.checks import lookup_rate
 from ml.common import SEED, make_models
+from ml.paths import project_path
 from ml.run_all import md_table
 from ml.sla_model import CAT_COLS, NUM_COLS
 
@@ -54,7 +54,7 @@ def evaluate(te: pd.DataFrame, ranks: dict, budgets=BUDGETS, n_boot: int = 2000)
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--features", required=True); ap.add_argument("--out", required=True)
-    a = ap.parse_args(argv); out = Path(a.out)
+    a = ap.parse_args(argv); a.features, out = project_path(a.features), project_path(a.out)
     tr, _, te, _ = breach.matured_split(pd.read_pickle(a.features))
     cols = CAT_COLS + NUM_COLS
     fit = lambda m: m.fit(tr[cols], tr.breach).predict_proba(te[cols])[:, 1]

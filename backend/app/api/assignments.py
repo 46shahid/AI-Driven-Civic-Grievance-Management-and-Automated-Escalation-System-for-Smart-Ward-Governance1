@@ -1,11 +1,12 @@
 """
 Assignment + authority acknowledgement endpoints (Requirement #16 - mandatory module)
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.database import get_db
 from app.core.deps import can_view_complaint, get_current_user, require_roles, viewable_complaint
 from app.models.user import User, UserRole
@@ -100,7 +101,7 @@ def acknowledge(complaint_id: int, payload: AcknowledgeRequest, db: Session = De
     if assignment.acknowledged_at is not None:
         raise HTTPException(status_code=400, detail="Complaint already acknowledged")
 
-    now = datetime.utcnow()
+    now = utcnow()
     assignment.acknowledged_at = now
     assignment.acknowledged_by = current_user.id
     assignment.assignment_status = AssignmentStatus.ACKNOWLEDGED
@@ -151,13 +152,13 @@ def reassign(complaint_id: int, payload: ReassignRequest, db: Session = Depends(
     complaint.status = ComplaintStatus.ASSIGNED
     complaint.department_id = officer.department_id
     priority_key = RESOLUTION_HOURS_BY_PRIORITY.get(complaint.priority.value if complaint.priority else "MEDIUM", "MEDIUM_RESOLUTION_HOURS")
-    assignment.resolution_deadline = datetime.utcnow() + timedelta(hours=get_setting_float(db, priority_key))
+    assignment.resolution_deadline = utcnow() + timedelta(hours=get_setting_float(db, priority_key))
     close_open_escalations(db, complaint_id)
     assignment.assigned_to = payload.new_officer_id
     assignment.assignment_status = AssignmentStatus.ASSIGNED
     assignment.acknowledged_at = None
     assignment.acknowledged_by = None
-    assignment.acknowledgement_deadline = datetime.utcnow() + timedelta(hours=get_setting_float(db, "ACKNOWLEDGEMENT_DEADLINE_HOURS"))
+    assignment.acknowledgement_deadline = utcnow() + timedelta(hours=get_setting_float(db, "ACKNOWLEDGEMENT_DEADLINE_HOURS"))
     db.commit()
     db.refresh(assignment)
     log_event(db, complaint_id, "COMPLAINT_REASSIGNED", payload.reason or f"Reassigned from officer #{old_officer} to #{payload.new_officer_id}.", user_id=current_user.id, add_status_history=True)

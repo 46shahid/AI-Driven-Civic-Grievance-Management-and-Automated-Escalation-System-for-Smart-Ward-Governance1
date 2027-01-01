@@ -97,6 +97,8 @@ close and reopen, notifications, audit log, role dashboards, analytics, ward sum
 | Medium | The default JWT secret is public | Fixed: a public or short secret is never used, and PostgreSQL installations do not start with one |
 | High | `python-jose`, `python-multipart`, `starlette` and `pillow` had published vulnerabilities, including in code that reads uploads and logins | Updated; `python-jose` replaced by PyJWT. One Pillow entry (CVE-2026-137940) had no fix on 1 January 2027 |
 | Medium | Sessions lasted 24 hours and could not be ended; disabling and enabling an account revived them | Fixed: 1 hour idle, 12 hours at most, and ended by a password change |
+| Medium | A department head without a department was shown every complaint that had no department | Fixed |
+| Medium | The Docker database used a public default password | Fixed: you set your own, and it does not start without one |
 | Low | Access tokens are kept in `localStorage` | Open; shorter sessions limit the harm |
 | Low | Anyone with a photo's link can open it | Open |
 | Low | `results.zip`, `results_all.zip`, two `.patch` files and editor files in `.github/modernize/` are committed | Left in place for the owner to decide |
@@ -109,7 +111,7 @@ close and reopen, notifications, audit log, role dashboards, analytics, ward sum
 | Each new complaint loaded every same-category location with its own query, and stored a row for each comparison | Fixed: one joined query, nearby complaints only |
 | The frontend shipped as one 868 kB script (248 kB compressed) | Fixed: pages load on demand |
 | Risk training runs several queries per complaint | Open; fine for thousands of complaints, not for hundreds of thousands |
-| The complaint list returns 50 items with no paging in the UI | Open |
+| The complaint list returned the newest 50 items, and search, filters and the officer's "Do next" list only looked at those | Fixed: pages, search and order come from the database. With 200,000 synthetic complaints on PostgreSQL, a first page took 1–65 ms and a search up to 0.5 s |
 
 ## 9. UI/UX weaknesses at the audited commit
 
@@ -151,7 +153,8 @@ Use `research_results/` in any paper. `results_queens/`, `results.zip` and `resu
 | 3 | Ward equity, risk explanation, inflation-resistant recurrence, evidence reuse check | Done |
 | 4 | Interface redesign on a shared component set | Done |
 | 5 | Alembic migrations, indexes, login limits, password reset, shorter sessions, automatic checks | Done |
-| 6 | Paging, ward boundary polygons, email or SMS about complaints | Next |
-| 7 | Silent-ward method tested on public Bengaluru data | Done; weak in small wards |
-| 8 | Silent-ward alert suited to small wards | Done; better, still misses many drops |
-| 9 | Indian complaint history with closing dates, labelled photos, pilot with a municipal partner | Research dependency |
+| 6 | Paging and search | Done |
+| 7 | Ward boundary polygons, email or SMS about complaints | Next |
+| 8 | Silent-ward method tested on public Bengaluru data | Done; weak in small wards |
+| 9 | Silent-ward alert suited to small wards | Done; better, still misses many drops |
+| 10 | Indian complaint history with closing dates, labelled photos, pilot with a municipal partner | Research dependency |

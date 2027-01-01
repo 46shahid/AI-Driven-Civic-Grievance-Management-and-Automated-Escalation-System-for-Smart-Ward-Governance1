@@ -1,4 +1,4 @@
-"""Outgoing email over SMTP. Off until SMTP_HOST and SMTP_FROM are set."""
+"""Outgoing email over SMTP, always encrypted. Off until SMTP_HOST and SMTP_FROM are set."""
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -21,9 +21,8 @@ def send(to: str, subject: str, body: str) -> None:
         server = smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15, context=context)
     else:
         server = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15)
+        server.starttls(context=context)  # fails, and sends nothing, if the server has no encryption
     with server:
-        if settings.SMTP_PORT != 465 and settings.SMTP_STARTTLS:
-            server.starttls(context=context)
         if settings.SMTP_USER:
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
         server.send_message(message)

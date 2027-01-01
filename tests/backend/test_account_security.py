@@ -1,4 +1,5 @@
 """Sessions, sign-in limits, password changes and resets, the signing secret, and database migrations."""
+import smtplib
 from datetime import datetime, timedelta
 
 import jwt
@@ -212,6 +213,33 @@ def test_reset_email(client, monkeypatch):
     for _ in range(5):
         assert ask(email).status_code == 200
     assert len(sent) == 3                                             # at most 3 an hour, without telling the caller
+
+
+@pytest.mark.parametrize("encrypted", [True, False])
+def test_email_is_never_sent_without_encryption(monkeypatch, encrypted):
+    done = []
+
+    class Server:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def login(self, *args): done.append("login")
+        def send_message(self, message): done.append("send")
+        def starttls(self, context):
+            if not encrypted:
+                raise smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server.")
+            done.append("encrypt")
+
+    monkeypatch.setattr(smtplib, "SMTP", Server)
+    for name, value in {"SMTP_HOST": "mail.test", "SMTP_FROM": "no-reply@secure-test.com", "SMTP_USER": "u", "SMTP_PORT": 587}.items():
+        monkeypatch.setattr(email_service.settings, name, value)
+    if encrypted:
+        email_service.send("a@secure-test.com", "Subject", "Body")
+        assert done == ["encrypt", "login", "send"]
+    else:
+        with pytest.raises(smtplib.SMTPException):
+            email_service.send("a@secure-test.com", "Subject", "Body")
+        assert done == []
 
 
 # ---------------------------------------------------------------- migrations
