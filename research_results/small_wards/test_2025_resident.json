@@ -1,0 +1,228 @@
+{
+  "test": [
+    {
+      "method": "cusum 50, L=26",
+      "cutoff": -2.8155078967317504,
+      "alerts_per_week_2025": 4.313725490196078,
+      "chance_level": 0.07365319865319865,
+      "detected_30pct_in_4_weeks": 0.22969276094276095,
+      "detected_50pct_in_4_weeks": 0.47912457912457906,
+      "detected_70pct_in_4_weeks": 0.7435500841750842
+    },
+    {
+      "method": "current weekly rule",
+      "cutoff": 0.018010158754757276,
+      "alerts_per_week_2025": 5.803921568627451,
+      "chance_level": 0.12205387205387205,
+      "detected_30pct_in_4_weeks": 0.2936237373737374,
+      "detected_50pct_in_4_weeks": 0.4900673400673401,
+      "detected_70pct_in_4_weeks": 0.6879524410774411
+    },
+    {
+      "method": "current rule as in the app (p < 0.01)",
+      "cutoff": 0.009999999999999998,
+      "alerts_per_week_2025": 4.352941176470588,
+      "chance_level": 0.09238215488215488,
+      "detected_30pct_in_4_weeks": 0.23242845117845118,
+      "detected_50pct_in_4_weeks": 0.41041666666666665,
+      "detected_70pct_in_4_weeks": 0.6246632996632997
+    },
+    {
+      "method": "cusum 50, L=26 [matched on 2025]",
+      "cutoff": -5.867631635409346,
+      "alerts_per_week_2025": 2.0,
+      "chance_level": 0.039457070707070704,
+      "detected_30pct_in_4_weeks": 0.11143728956228957,
+      "detected_50pct_in_4_weeks": 0.270223063973064,
+      "detected_70pct_in_4_weeks": 0.4767887205387205
+    },
+    {
+      "method": "current weekly rule [matched on 2025]",
+      "cutoff": 0.001639472048995144,
+      "alerts_per_week_2025": 2.0,
+      "chance_level": 0.04313973063973064,
+      "detected_30pct_in_4_weeks": 0.11521464646464646,
+      "detected_50pct_in_4_weeks": 0.2351641414141414,
+      "detected_70pct_in_4_weeks": 0.43442760942760944
+    }
+  ],
+  "speed": [
+    {
+      "method": "cusum 50, L=26",
+      "within_1_weeks": 0.12433712121212119,
+      "within_2_weeks": 0.28055555555555556,
+      "within_3_weeks": 0.39424452861952863,
+      "within_4_weeks": 0.47912457912457906
+    },
+    {
+      "method": "current weekly rule",
+      "within_1_weeks": 0.3301136363636364,
+      "within_2_weeks": 0.4209911616161617,
+      "within_3_weeks": 0.46488846801346806,
+      "within_4_weeks": 0.4900673400673401
+    },
+    {
+      "method": "current rule as in the app (p < 0.01)",
+      "within_1_weeks": 0.2788194444444445,
+      "within_2_weeks": 0.354598063973064,
+      "within_3_weeks": 0.3906355218855218,
+      "within_4_weeks": 0.41041666666666665
+    },
+    {
+      "method": "cusum 50, L=26 [matched on 2025]",
+      "within_1_weeks": 0.037489478114478114,
+      "within_2_weeks": 0.11382575757575757,
+      "within_3_weeks": 0.1981060606060606,
+      "within_4_weeks": 0.270223063973064
+    },
+    {
+      "method": "current weekly rule [matched on 2025]",
+      "within_1_weeks": 0.17102272727272727,
+      "within_2_weeks": 0.21128998316498315,
+      "within_3_weeks": 0.22698863636363634,
+      "within_4_weeks": 0.2351641414141414
+    }
+  ],
+  "by_ward_size": [
+    {
+      "method": "cusum 50, L=26",
+      "expected_per_week": "0 to 5",
+      "cases": 497,
+      "detected_50pct": 0.23501006036217303
+    },
+    {
+      "method": "cusum 50, L=26",
+      "expected_per_week": "5 to 10",
+      "cases": 1825,
+      "detected_50pct": 0.35402739726027393
+    },
+    {
+      "method": "cusum 50, L=26",
+      "expected_per_week": "10 to 20",
+      "cases": 3039,
+      "detected_50pct": 0.4742349457058243
+    },
+    {
+      "method": "cusum 50, L=26",
+      "expected_per_week": "20+",
+      "cases": 4143,
+      "detected_50pct": 0.5671011344436399
+    },
+    {
+      "method": "current weekly rule",
+      "expected_per_week": "0 to 5",
+      "cases": 497,
+      "detected_50pct": 0.04949698189134809
+    },
+    {
+      "method": "current weekly rule",
+      "expected_per_week": "5 to 10",
+      "cases": 1825,
+      "detected_50pct": 0.3031780821917808
+    },
+    {
+      "method": "current weekly rule",
+      "expected_per_week": "10 to 20",
+      "cases": 3039,
+      "detected_50pct": 0.44560710760118455
+    },
+    {
+      "method": "current weekly rule",
+      "expected_per_week": "20+",
+      "cases": 4143,
+      "detected_50pct": 0.6578566256335988
+    },
+    {
+      "method": "current rule as in the app (p < 0.01)",
+      "expected_per_week": "0 to 5",
+      "cases": 497,
+      "detected_50pct": 0.02997987927565392
+    },
+    {
+      "method": "current rule as in the app (p < 0.01)",
+      "expected_per_week": "5 to 10",
+      "cases": 1825,
+      "detected_50pct": 0.21852054794520548
+    },
+    {
+      "method": "current rule as in the app (p < 0.01)",
+      "expected_per_week": "10 to 20",
+      "cases": 3039,
+      "detected_50pct": 0.34294175715695946
+    },
+    {
+      "method": "current rule as in the app (p < 0.01)",
+      "expected_per_week": "20+",
+      "cases": 4143,
+      "detected_50pct": 0.5900796524257784
+    },
+    {
+      "method": "cusum 50, L=26 [matched on 2025]",
+      "expected_per_week": "0 to 5",
+      "cases": 497,
+      "detected_50pct": 0.0018108651911468816
+    },
+    {
+      "method": "cusum 50, L=26 [matched on 2025]",
+      "expected_per_week": "5 to 10",
+      "cases": 1825,
+      "detected_50pct": 0.07178082191780821
+    },
+    {
+      "method": "cusum 50, L=26 [matched on 2025]",
+      "expected_per_week": "10 to 20",
+      "cases": 3039,
+      "detected_50pct": 0.2079631457716354
+    },
+    {
+      "method": "cusum 50, L=26 [matched on 2025]",
+      "expected_per_week": "20+",
+      "cases": 4143,
+      "detected_50pct": 0.43550567221819936
+    },
+    {
+      "method": "current weekly rule [matched on 2025]",
+      "expected_per_week": "0 to 5",
+      "cases": 497,
+      "detected_50pct": 0.0014084507042253522
+    },
+    {
+      "method": "current weekly rule [matched on 2025]",
+      "expected_per_week": "5 to 10",
+      "cases": 1825,
+      "detected_50pct": 0.06558904109589041
+    },
+    {
+      "method": "current weekly rule [matched on 2025]",
+      "expected_per_week": "10 to 20",
+      "cases": 3039,
+      "detected_50pct": 0.14257979598552153
+    },
+    {
+      "method": "current weekly rule [matched on 2025]",
+      "expected_per_week": "20+",
+      "cases": 4143,
+      "detected_50pct": 0.4058170407916969
+    }
+  ],
+  "differences": [
+    {
+      "comparison": "cusum 50, L=26 minus current weekly rule",
+      "difference_50pct": -0.010942760942760936,
+      "ci_low": -0.07889625420875421,
+      "ci_high": 0.05570812289562287
+    },
+    {
+      "comparison": "cusum 50, L=26 minus current rule as in the app (p < 0.01)",
+      "difference_50pct": 0.06870791245791247,
+      "ci_low": 0.00442787247474747,
+      "ci_high": 0.13618949915824916
+    },
+    {
+      "comparison": "cusum 50, L=26 [matched on 2025] minus current weekly rule [matched on 2025]",
+      "difference_50pct": 0.03505892255892256,
+      "ci_low": -0.009968434343434343,
+      "ci_high": 0.08389046717171705
+    }
+  ]
+}

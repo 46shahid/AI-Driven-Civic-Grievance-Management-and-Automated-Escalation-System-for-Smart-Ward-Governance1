@@ -8,7 +8,7 @@ interface Ward {
   wardId: number; wardNumber: string | number; name: string; zone: string | null; weekly: number[]; lastWeek: number; expected: number;
   pValue: number | null; signal: "reporting_drop" | "normal" | "insufficient_data"; finished: number; lateRate: number | null; medianResolutionHours: number | null;
 }
-interface Equity { wards: Ward[]; lateRateGap: number | null; weeksOfHistory: number; minExpected: number; minOutcomes: number; alarmP: number }
+interface Equity { wards: Ward[]; lateRateGap: number | null; method: "sustained" | "weekly"; weeksAvailable: number; weeksNeeded: number; weeksOfHistory: number; minExpected: number; minOutcomes: number; alarmP: number }
 
 const SIGNAL: Record<Ward["signal"], [Tone, string]> = {
   reporting_drop: ["warn", "Reports dropped"], normal: ["good", "As expected"], insufficient_data: ["neutral", "Too few reports"],
@@ -38,7 +38,7 @@ export const EquityPage: React.FC = () => {
       {wards.length === 0 ? <div className="card"><EmptyState title="No wards set up" description="Wards come from the demo data or the database." /></div> : (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-2">
-            <Card title="Wards where reports dropped"><p className="text-3xl font-semibold tabular-nums">{drops} <span className="text-base font-normal text-muted">of {wards.length}</span></p><p className="mt-2 text-[13px] text-muted">Last week was well below what the ward's own history and the overall level suggest.</p></Card>
+            <Card title="Wards where reports dropped"><p className="text-3xl font-semibold tabular-nums">{drops} <span className="text-base font-normal text-muted">of {wards.length}</span></p><p className="mt-2 text-[13px] text-muted">{data.method === "sustained" ? "Recent weeks were" : "Last week was"} well below what the ward's own history and the overall level suggest.</p></Card>
             <Card title="Gap in late rate"><p className="text-3xl font-semibold tabular-nums">{data.lateRateGap === null ? "–" : `${Math.round(data.lateRateGap * 100)} points`}</p><p className="mt-2 text-[13px] text-muted">{data.lateRateGap === null ? `Needs two wards with ${data.minOutcomes} finished complaints each.` : "Between the wards with the highest and lowest share of late complaints."}</p></Card>
           </div>
           <div className="card !p-0">
@@ -64,7 +64,10 @@ export const EquityPage: React.FC = () => {
           <Card title="How to read this" className="mt-6">
             <ul className="list-disc space-y-2 pl-5 text-sm text-muted">
               <li>A drop is a prompt to check, not proof of a problem. Fewer reports can also mean fewer issues.</li>
-              <li>A ward is tested only when at least {data.minExpected} reports are expected in the week. It is flagged when the chance of so few is below {pct(data.alarmP)}.</li>
+              <li>A ward without a flag may still have gone quiet, above all a small one. In tests on past data, many drops were missed.</li>
+              {data.method === "sustained"
+                ? <li>The last one to four weeks are judged together against the 26 weeks before them. "Too few reports" means that even no reports at all would not raise a flag.</li>
+                : <li>Only last week is judged, and only when at least {data.minExpected} reports are expected. It is flagged when the chance of so few is below {pct(data.alarmP)}. A method that finds more drops in small wards starts after {data.weeksNeeded} full weeks of complaints; there are {data.weeksAvailable} now.</li>}
               <li>Late rates and times need at least {data.minOutcomes} finished complaints. Differences can also come from the mix of issues in each ward.</li>
             </ul>
           </Card>

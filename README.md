@@ -39,6 +39,9 @@ These results are for New York. The reporting-drop method was repeated, unchange
 of weeks in which reports were halved, against about 99% in New York, and the citywide adjustment clearly lowered false alarms in two of the five years.
 Bengaluru wards receive far fewer reports: a median of 7–21 a week, against more than 200 per New York district.
 
+An alert redesigned for small wards, chosen on 2024 data and tested once on 2025, found 60% of halved wards within 4 weeks, against 47% for the earlier rule, with slightly fewer
+alerts. It is slower in the first week, and the gain was smaller when only resident channels were counted ([report](research_results/small_wards/REPORT.md)).
+
 | Document | Content |
 |---|---|
 | [PROJECT_AUDIT.md](PROJECT_AUDIT.md) | State of the original code, problems found, roadmap |
@@ -67,7 +70,7 @@ How the automated parts work, and how far they go:
 | Risk of running late | Gradient boosting once there is enough history, otherwise the category's past rate | Working; the app model learns from the app's own data |
 | Risk explanation | Exact Shapley values | Shown only when the gradient-boosting model is active |
 | Escalation | Scheduler checks acknowledgement and resolution deadlines | Working |
-| Ward equity | Late rate, resolution time and drops in reporting by ward | Working, but misses most drops in small wards: on Bengaluru data the alert caught 18–38% of halved weeks |
+| Ward equity | Late rate, resolution time and drops in reporting by ward | Working. After 48 weeks of history it uses the redesigned alert, which still missed 4 in 10 halved wards in tests. Before that, a weaker weekly rule |
 | Evidence check | Image hash finds reused photos | Does **not** judge whether the repair was done |
 
 ## Architecture
@@ -191,6 +194,7 @@ runs; its numbers are not results.
 python -m ml.daily --features results/queens/features_<hash>.pkl --out results/queens   # daily review list
 python -m ml.bengaluru --download --data data/bengaluru.csv.gz
 python -m ml.bengaluru --data data/bengaluru.csv.gz --year 2025 --report --out results/bengaluru
+python -m ml.small_wards --stage select && python -m ml.small_wards --stage test         # small-ward alert
 ```
 
 The Bengaluru data was compiled by V. Mathew ([source](https://github.com/Vonter/bbmp-citizen-grievances)) under the Open Database License 1.0.
@@ -208,7 +212,7 @@ Method in short:
 ## Testing
 
 ```bash
-pytest                              # 68 backend and ML tests, from the repository root
+pytest                              # 79 backend and ML tests, from the repository root
 cd frontend && npm run build        # type check and production build
 ```
 
@@ -219,7 +223,8 @@ automated accessibility rules (axe), plus a full complaint lifecycle. Automated 
 
 - Prediction, fairness and duplicate results are from New York only. The public Bengaluru data has no closing date, so only the reporting-drop method could be
   tested on it. Demo wards are illustrative.
-- A ward with few reports can go quiet without an alert. No alert does not mean that reporting is normal.
+- A ward with few reports can go quiet without an alert. No alert does not mean that reporting is normal. The alert was tested with 198 wards; with only a few, one silent ward
+  distorts the comparison with the others.
 - There is no labelled photo set, so image classification and repair verification have not been evaluated.
 - Counting distinct residents stops one person inflating a complaint. It does not stop one person with many accounts.
 - A reporting drop is a prompt to check, not proof of under-reporting.

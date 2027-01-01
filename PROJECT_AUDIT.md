@@ -149,5 +149,5 @@ Use `research_results/` in any paper. `results_queens/`, `results.zip` and `resu
 | 5 | Alembic migrations, indexes, paging, ward boundary polygons | Next |
 | 6 | Login rate limit, password reset, shorter-lived tokens | Next |
 | 7 | Silent-ward method tested on public Bengaluru data | Done; weak in small wards |
-| 8 | Silent-ward alert suited to small wards | Next |
+| 8 | Silent-ward alert suited to small wards | Done; better, still misses many drops |
 | 9 | Indian complaint history with closing dates, labelled photos, pilot with a municipal partner | Research dependency |

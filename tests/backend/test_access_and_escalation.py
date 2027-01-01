@@ -222,6 +222,46 @@ def test_researched_alert_rule_is_the_one_the_app_uses():
     assert flagged.any() and not flagged.all()
 
 
+def test_sustained_alert_matches_the_tested_research_design():
+    pytest.importorskip("matplotlib")
+    from ml import small_wards
+    rng = np.random.default_rng(4)
+    X = rng.negative_binomial(6, 6 / (6 + np.array([1, 4, 9, 20, 45, 80])), (70, 6))
+    X[67:, 3:5] //= 4
+    city = small_wards.City(X)
+    for n in (48, 55, 62, 70):                       # shortest allowed history up to more than the method can use
+        part = small_wards.City(X[:n]) if n < 62 else city
+        want = -part.statistic("cusum 50, L=26", np.array([n - 1]), part.X)[0]
+        got = equity_service.sustained_signals(X[max(0, n - 62):n])
+        assert [g["evidence"] for g in got] == pytest.approx(want.round(2), abs=0.011)
+    assert [g["signal"] for g in got][3:5] == ["reporting_drop"] * 2
+    assert got[0]["signal"] == "insufficient_data"   # one report a week: even silence proves nothing
+    assert equity_service.EVIDENCE_CUTOFF == pytest.approx(2.945283, abs=1e-6)
+
+
+def test_ward_equity_switches_method_when_history_is_long_enough(people):
+    now = datetime(2035, 1, 1)
+    db = SessionLocal()
+    try:
+        wards = db.query(Ward).order_by(Ward.ward_number).limit(5).all()
+        made = [Ward(ward_number=9000 + i, name=f"Test {i}", center_latitude=0, center_longitude=0) for i in range(5 - len(wards))]
+        db.add_all(made); db.flush(); wards += made
+        before = equity_service.ward_equity(db, now=datetime(2034, 2, 20), department_id=-1)
+        assert before["method"] == "weekly" and before["weeksAvailable"] == 0
+        for week in range(50):
+            for i, w in enumerate(wards):
+                for k in range(0 if (i == 0 and week < 4) else 8):
+                    db.add(Complaint(citizen_id=people["citizen_id"], title="t", description="d", category="Garbage", ward_id=w.id, created_at=now - timedelta(days=7 * week + 1, hours=k)))
+        db.flush()
+        out = equity_service.ward_equity(db, now=now)
+        by = {w["wardId"]: w for w in out["wards"]}
+        assert out["method"] == "sustained"
+        assert by[wards[0].id]["signal"] == "reporting_drop" and by[wards[1].id]["signal"] == "normal"
+        assert len(by[wards[0].id]["weekly"]) == 9 and by[wards[0].id]["lastWeek"] == 0
+    finally:
+        db.rollback(); db.close()
+
+
 def test_shapley_values_are_exact():
     f = lambda Z: 2 * Z[:, 0] + Z[:, 1] * Z[:, 2]
     phi, base = sla_risk_service.shapley(f, np.array([1.0, 2.0, 3.0]), np.zeros((4, 3)))

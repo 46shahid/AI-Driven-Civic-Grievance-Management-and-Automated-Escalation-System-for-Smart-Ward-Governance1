@@ -52,11 +52,22 @@ expected(d, w) = mean(count_d over the previous 8 weeks) × count_−d(w) / mean
 p = P(NegBin(mean = expected, dispersion = α_d) ≤ observed)
 ```
 
-The ratio removes effects that hit everyone, such as holidays. The app raises a signal at p < 0.01 and only if at least 5 reports were expected.
+The ratio removes effects that hit everyone, such as holidays. With less than 48 weeks of history, the app raises a signal at p < 0.01 and only if at least 5 reports were expected.
 The response should be outreach. A drop may also mean that the problem was fixed.
 
-**Limit at ward scale.** In Bengaluru this alert caught only 18–38% of weeks with halved reporting, because many wards expect few reports. Next candidates, not yet tested, are
-adding up several weeks for small wards and borrowing strength from neighbouring wards. They must be tuned on earlier years and tested on a later one.
+**Limit at ward scale.** In Bengaluru this alert caught only 18–38% of weeks with halved reporting, because many wards expect few reports.
+
+**Sustained alert.** With 48 or more full weeks of history, the app uses this instead. The baseline is the 26 weeks that end 4 weeks ago, and the dispersion α is the mean of the
+ward's own estimate and the citywide one.
+
+```
+LLR(d, w) = log P(observed | 0.5 × expected, α) − log P(observed | expected, α)
+E(d, w)   = max over j = 1..4 of the sum of LLR over the last j weeks
+alert if E(d, w) ≥ 2.945
+```
+
+The cutoff was set on Bengaluru 2021–2024. In the 2025 test it found 60% of halved wards within 4 weeks, against 47% for the weekly rule. It is slower in the first week, raised about
+4 alerts a week instead of the planned 2, and showed a smaller gain when only resident channels were counted. Another city should set its own cutoff.
 
 ## 5. Inflation-resistant recurrence (B)
 

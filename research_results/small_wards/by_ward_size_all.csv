@@ -1,0 +1,21 @@
+method,expected_per_week,cases,detected_50pct
+"cusum 50, L=26",0 to 5,220,0.3790909090909091
+"cusum 50, L=26",5 to 10,1282,0.484399375975039
+"cusum 50, L=26",10 to 20,2778,0.561123110151188
+"cusum 50, L=26",20+,5224,0.6652947932618682
+current weekly rule,0 to 5,220,0.024545454545454547
+current weekly rule,5 to 10,1282,0.24485179407176286
+current weekly rule,10 to 20,2778,0.4101151907847372
+current weekly rule,20+,5224,0.6553981623277183
+current rule as in the app (p < 0.01),0 to 5,220,0.01863636363636364
+current rule as in the app (p < 0.01),5 to 10,1282,0.20202808112324494
+current rule as in the app (p < 0.01),10 to 20,2778,0.3559035277177826
+current rule as in the app (p < 0.01),20+,5224,0.6181852986217458
+"cusum 50, L=26 [matched on 2025]",0 to 5,220,0.11227272727272729
+"cusum 50, L=26 [matched on 2025]",5 to 10,1282,0.24461778471138848
+"cusum 50, L=26 [matched on 2025]",10 to 20,2778,0.3750539956803456
+"cusum 50, L=26 [matched on 2025]",20+,5224,0.5435490045941807
+current weekly rule [matched on 2025],0 to 5,220,0.0
+current weekly rule [matched on 2025],5 to 10,1282,0.047737909516380655
+current weekly rule [matched on 2025],10 to 20,2778,0.11832253419726421
+current weekly rule [matched on 2025],20+,5224,0.3875765696784074

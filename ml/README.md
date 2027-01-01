@@ -40,6 +40,7 @@ Open `results/REPORT.md` for the tables and figures. Other slices:
 | `run_all.py` | Runs everything; writes CSVs, figures and `REPORT.md` |
 | `daily.py` | Daily review list: model against a simple lookup (E11) |
 | `bengaluru.py` | Silent-ward method on 198 Bengaluru wards (E10) |
+| `small_wards.py` | Alert for small wards: protocol, selection on 2024, test on 2025 (E12) |
 | `synthetic.py` | Fake 311-style data for tests only; never report results from it |
 
 ## Definitions (state these in the paper)

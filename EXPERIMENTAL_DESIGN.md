@@ -44,8 +44,9 @@ Automated tests change the "future" and confirm that training data stays the sam
 | E9 | Duplicate detection | Three rules, logistic regression, gradient boosting | As E1 | Real, weak labels |
 | E10 | Silent wards in Bengaluru | As E6, unchanged, plus the app's own alert rule | As E6, with CI over wards and weeks; results by ward size | Semi-synthetic |
 | E11 | Daily review list of 5 to 100 complaints | Lookup, gradient boosting, proposed, random order | Precision; difference from lookup with CI over days | Real |
+| E12 | Alert for small wards, for drops lasting 4 weeks | 28 designs and the current rule, at the same alert budget | Drops found within 4 weeks, alerts per week, chance level, CI over wards and weeks | Semi-synthetic |
 
-E1–E8 run with `ml.run_research`, E9 with `ml.run_all`, E10 with `ml.bengaluru` and E11 with `ml.daily`.
+E1–E8 run with `ml.run_research`, E9 with `ml.run_all`, E10 with `ml.bengaluru`, E11 with `ml.daily` and E12 with `ml.small_wards`.
 
 **E10 protocol.** Fixed before any result was seen: method not retuned, the 198 wards in use in 2021, every full year from 2021 to 2025 reported on its own, 2025 as the
 headline because it matches New York, and one check that keeps only the helpline, app and WhatsApp. Wards were redrawn in 2026, so that year is left out.
@@ -89,6 +90,25 @@ Full tables and figures: `research_results/`.
 fairness. At a 20% budget, about half of early alerts are real breaches and 30–34% of breaches are caught. For short daily lists the simple lookup is better in Brooklyn, so the model should
 not replace it there without local testing. The silent-ward method is far weaker in Bengaluru than in New York; results by ward size show that low volume is part of the reason.
 
+**An alert for small wards (E12).** The protocol, and then the chosen design, were committed to Git before the 2025 test. Cutoffs came from 2021–2023 and the design
+from 2024. It adds up the evidence for a halving of reports over the last 1–4 weeks, against a 26-week baseline that leaves out the newest 4 weeks.
+
+| 2025 test | New alert | Current rule, same budget | Rule the app used |
+|---|---|---|---|
+| 50% drops found within 4 weeks, all channels | **60.4%** | 51.4% | 47.2% |
+| Found by chance, with no drop | 6.7% | 10.6% | 8.7% |
+| New alerts a week in 198 wards (budget: 2) | 3.9 | 5.4 | 4.5 |
+| Found within the first week | 15.3% | 35.4% | 32.7% |
+| Wards expecting 5 to 10 reports a week | 48.4% | 24.5% | 20.2% |
+| Resident channels only, 50% drops found | 47.9% | 49.0% | 41.0% |
+
+- Against the rule the app used, the gain is 13.2 points (95% CI 7.6 to 18.8), or 6.9 points (0.4 to 13.6) with resident channels only.
+- Against the current rule at the same budget, the gain is 9.0 points (3.1 to 14.7). With resident channels only there is **no gain** (−1.1, −7.9 to +5.6),
+  though the new alert raised fewer alerts there (4.3 against 5.8 a week).
+- **The workload budget did not hold.** Cutoffs set for 2 alerts a week gave about 4 in 2025, when complaints rose sharply. Holding 2025 to 2 a week, the new alert
+  finds 44% of drops and the current rule 25%.
+- **The new alert is slower.** In the first week the current rule finds more. At the same planned budget they are level by the third week, and the new one is ahead in the fourth.
+
 ## 5. Threats to validity
 
 - **Targets are derived**, not official. Closing a request is not proof of a repair.
@@ -98,7 +118,9 @@ not replace it there without local testing. The silent-ward method is far weaker
 - **Few districts** (14 and 18), so poverty correlations are weak evidence. Area poverty is from 2014–2018 and says nothing about individuals.
 - **Bootstrap intervals** resample complaints as if independent. Complaints cluster in time and place, so real uncertainty is larger.
 - **One year**, so seasonal effects and the training period are mixed.
-- **E10 tests one week at a time.** A lasting drop gives several chances to raise an alert, and this was not measured. Intake channels also changed between years.
+- **E12 drops last exactly 4 weeks and start suddenly.** Slow declines and longer drops were not tested. After 4 weeks a drop begins to lower its own baseline.
+- **E12 was tuned and tested in one city** with 198 wards. In a town with few wards, one silent ward distorts the comparison with the others.
+- **E10 tests one week at a time.** E12 covers lasting drops. Intake channels also changed between years.
 - **E6 cutoffs** target 5% false alarms on training weeks; the later rate was about 7%.
 
 ## 6. Work that needs new data
@@ -123,6 +145,7 @@ python -m ml.daily --features results/queens/features_<hash>.pkl --out results/q
 python -m ml.bengaluru --download --data data/bengaluru.csv.gz                                        # E10, pinned version
 for y in 2021 2022 2023 2024 2025; do python -m ml.bengaluru --data data/bengaluru.csv.gz --year $y --out results/bengaluru; done
 python -m ml.bengaluru --data data/bengaluru.csv.gz --year 2025 --channels resident --report --out results/bengaluru
+python -m ml.small_wards --stage select && python -m ml.small_wards --stage test                       # E12
 python -m ml.run_research --synthetic --out results/synthetic                                         # pipeline check
 ```
 
