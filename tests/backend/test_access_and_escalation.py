@@ -207,6 +207,21 @@ def test_reporting_signal():
     assert equity_service.reporting_signal([1] * 8 + [0], rest)["signal"] == "insufficient_data"
 
 
+def test_researched_alert_rule_is_the_one_the_app_uses():
+    pytest.importorskip("matplotlib")
+    from ml import bengaluru
+    rng = np.random.default_rng(0)
+    X = np.concatenate([rng.poisson([2, 8, 30, 90], (12, 4)), rng.negative_binomial(3, 0.1, (12, 4))], axis=1).astype(float)
+    X[10:, 2:4] = rng.binomial(X[10:, 2:4].astype(int), 0.3)   # only some wards: a shared drop is adjusted away
+    flagged, enough = bengaluru.app_flags(X, X[8:])
+    for t in range(8, len(X)):
+        for d in range(X.shape[1]):
+            own = X[t - 8:t + 1, d]
+            s = equity_service.reporting_signal(list(own), list(X[t - 8:t + 1].sum(1) - own))["signal"]
+            assert (s != "insufficient_data") == enough[t - 8, d] and (s == "reporting_drop") == flagged[t - 8, d]
+    assert flagged.any() and not flagged.all()
+
+
 def test_shapley_values_are_exact():
     f = lambda Z: 2 * Z[:, 0] + Z[:, 1] * Z[:, 2]
     phi, base = sla_risk_service.shapley(f, np.array([1.0, 2.0, 3.0]), np.zeros((4, 3)))

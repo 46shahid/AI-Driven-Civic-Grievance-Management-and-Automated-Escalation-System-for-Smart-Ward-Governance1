@@ -55,6 +55,9 @@ p = P(NegBin(mean = expected, dispersion = α_d) ≤ observed)
 The ratio removes effects that hit everyone, such as holidays. The app raises a signal at p < 0.01 and only if at least 5 reports were expected.
 The response should be outreach. A drop may also mean that the problem was fixed.
 
+**Limit at ward scale.** In Bengaluru this alert caught only 18–38% of weeks with halved reporting, because many wards expect few reports. Next candidates, not yet tested, are
+adding up several weeks for small wards and borrowing strength from neighbouring wards. They must be tuned on earlier years and tested on a later one.
+
 ## 5. Inflation-resistant recurrence (B)
 
 With *n* other residents reporting the same issue nearby: `recurrence(n) = 1 − 0.7·exp(−0.45·n)`.
@@ -90,6 +93,7 @@ that needs real effort records before it should change the app.
 
 - Public 311 data has no reporter identity. Row-level files stay in `data/` and `results/`, which Git ignores.
   One older file, `results_queens/features.pkl`, holds row-level public data and is already in the history.
+- The Bengaluru file contains staff names and remarks. The pipeline never reads those columns, and the file is not committed.
 - Equity groups describe districts, not people.
 - The map endpoint returns no citizen details, and detail pages are limited to the people involved.
 - Photos may show people or vehicles. Blur them before using any for research.

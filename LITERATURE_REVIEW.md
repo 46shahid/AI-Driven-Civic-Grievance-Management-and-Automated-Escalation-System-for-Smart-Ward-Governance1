@@ -66,6 +66,9 @@ This is a focused review and not a systematic one: paywalled databases such as S
 The national grievance portal CPGRAMS reports using AI and machine learning for analysis of grievances [31]. Sources we found are official
 or promotional; we did not find a peer-reviewed evaluation of ward-level escalation in India.
 
+Public complaint records do exist for Bengaluru: about 1.3 million BBMP grievances since 2020, with ward, category, status and some citizen ratings, but no closing date [32].
+We use them to test the silent-ward method.
+
 ## References
 
 1. C. Kontokosta, B. Hong, K. Korsberg. Equity in 311 Reporting: Understanding Socio-Spatial Differentials in the Propensity to Complain. 2017. [arXiv:1710.02452](https://arxiv.org/abs/1710.02452)
@@ -99,3 +102,4 @@ or promotional; we did not find a peer-reviewed evaluation of ward-level escalat
 29. C. Guo, G. Pleiss, Y. Sun, K. Q. Weinberger. On Calibration of Modern Neural Networks. 2017. [arXiv:1706.04599](https://arxiv.org/abs/1706.04599)
 30. E. G. Stratman, J. J. Boutilier, L. A. Albert. Decision-Aware Predictive Model Selection for Workforce Allocation. 2024. [arXiv:2410.07932](https://arxiv.org/abs/2410.07932)
 31. Press Information Bureau, Government of India. Backgrounder on public grievance redressal. [PIB](https://pib.gov.in/PressReleasePage.aspx?PRID=2296724) (seen as a search extract only)
+32. V. Mathew. bbmp-citizen-grievances (dataset), Open Database License 1.0, commit d5f684c452, 2026. [GitHub](https://github.com/Vonter/bbmp-citizen-grievances)

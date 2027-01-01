@@ -43,8 +43,10 @@ def dispersion(own, rest, weeks, adjust) -> float:
     return float(max(np.mean(((x - mu) ** 2 - mu) / np.maximum(mu, 1) ** 2), 0))
 
 
-def evaluate(w: pd.DataFrame, drops=(0.3, 0.5, 0.7), fpr=0.05) -> pd.DataFrame:
-    """Each method's cutoff is set on training weeks to the same false-alarm rate, then tested on later weeks."""
+def evaluate(w: pd.DataFrame, drops=(0.3, 0.5, 0.7), fpr=0.05, with_detail=False):
+    """Each method's cutoff is set on training weeks to the same false-alarm rate, then tested on later weeks.
+
+    with_detail also returns district x week arrays, for intervals and breakdowns."""
     X = w.to_numpy(float); T, D = X.shape
     split = int(T * 0.6)
     rng = np.random.default_rng(SEED)
@@ -57,18 +59,20 @@ def evaluate(w: pd.DataFrame, drops=(0.3, 0.5, 0.7), fpr=0.05) -> pd.DataFrame:
         adj = methods[name]
         return tail(x, expected(own, rest[:, d], t, adj), alpha[name][d])
     alpha = {n: [dispersion(X[:, d], rest[:, d], train, a) for d in range(D)] for n, a in methods.items()}
-    rows = []
+    rows, detail = [], {"test_weeks": test, "false_alarm": {}, "detected": {}}
     for name in [*methods, "Rule: share of 8-week mean"]:
         cut = np.quantile([stat(name, X[t, d], d, t, X[:, d]) for d in range(D) for t in train], fpr)
-        false = np.mean([stat(name, X[t, d], d, t, X[:, d]) <= cut for d in range(D) for t in test])
-        row = {"method": name, "false_alarm_rate_test": false}
+        false = np.array([stat(name, X[t, d], d, t, X[:, d]) <= cut for d in range(D) for t in test]).reshape(D, len(test))
+        row = {"method": name, "false_alarm_rate_test": false.mean()}
+        detail["false_alarm"][name] = false
         for q in drops:
-            hit = [stat(name, rng.binomial(int(X[t, d]), 1 - q), d, t, X[:, d]) <= cut for d in range(D) for t in test for _ in range(10)]
+            hit = np.array([stat(name, rng.binomial(int(X[t, d]), 1 - q), d, t, X[:, d]) <= cut for d in range(D) for t in test for _ in range(10)])
+            detail["detected"][name, q] = hit.reshape(D, len(test), 10).mean(2)
             row[f"detected_at_{int(q*100)}pct_drop"] = np.mean(hit)
         rows.append(row)
     out = pd.DataFrame(rows)
     out["district_weeks_tested"] = D * len(test)
-    return out
+    return (out, detail) if with_detail else out
 
 
 def reporting_rates(feat: pd.DataFrame):

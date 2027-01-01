@@ -7,6 +7,7 @@
 | [NYC 311 service requests](https://data.cityofnewyork.us/d/erm2-nwe9), Queens 2025, 185,908 usable complaints | All real-data experiments | Real, public |
 | Same, Brooklyn 2025, 216,164 usable complaints | Repeat of every experiment | Real, public |
 | NYC Planning community district profiles (ACS 2014–2018), `ml/reference/` | Poverty and population by district | Real, public aggregate |
+| [BBMP grievances](https://github.com/Vonter/bbmp-citizen-grievances), Bengaluru 2021–2025, 198 wards, 872,882 complaints | E10 only: it has no closing date | Real, public, ODbL 1.0 |
 | `ml/synthetic.py` | Tests only | **Synthetic** |
 
 Agencies: transport (DOT), sanitation (DSNY) and environment (DEP). Downloaded 1 January 2027; file hashes are in each `summary.json`.
@@ -41,8 +42,14 @@ Automated tests change the "future" and confirm that training data stays the sam
 | E7 | Duplicate inflation | Raw, capped and distinct-resident counts | Queue percentile gained | Semi-synthetic |
 | E8 | Officer assignment | Round robin, fewest open, least expected effort | Late share, workload spread, 40 runs | Synthetic |
 | E9 | Duplicate detection | Three rules, logistic regression, gradient boosting | As E1 | Real, weak labels |
+| E10 | Silent wards in Bengaluru | As E6, unchanged, plus the app's own alert rule | As E6, with CI over wards and weeks; results by ward size | Semi-synthetic |
+| E11 | Daily review list of 5 to 100 complaints | Lookup, gradient boosting, proposed, random order | Precision; difference from lookup with CI over days | Real |
 
-E1–E8 run with `ml.run_research`; E9 with `ml.run_all`.
+E1–E8 run with `ml.run_research`, E9 with `ml.run_all`, E10 with `ml.bengaluru` and E11 with `ml.daily`.
+
+**E10 protocol.** Fixed before any result was seen: method not retuned, the 198 wards in use in 2021, every full year from 2021 to 2025 reported on its own, 2025 as the
+headline because it matches New York, and one check that keeps only the helpline, app and WhatsApp. Wards were redrawn in 2026, so that year is left out.
+**E11** was added after the main results, because the older pipeline had shown the lookup ahead in Brooklyn.
 
 ## 4. Main results
 
@@ -59,11 +66,28 @@ E1–E8 run with `ml.run_research`; E9 with `ml.run_all`.
 | E6 false alarms, adjusted vs unadjusted | 7.5% vs 24.5% | 7.1% vs 21.7% |
 | E6 detection of a 50% drop, adjusted | 98.7% | 99.8% |
 | E9 gradient boosting vs GPS rule, F1 | 0.682 vs 0.270 | 0.652 vs 0.193 |
+| E11 precision at 10 a day, proposed vs lookup | 66.1% vs 58.2% | 51.8% vs 65.0% |
+| E11 difference, percentage points | +7.9 (+3.9 to +11.6) | −13.1 (−18.6 to −7.9) |
+| E11 difference at 100 a day | +6.7 (+5.2 to +8.3) | +3.6 (+1.3 to +6.0) |
+
+**Silent wards in Bengaluru (E10)**
+
+| Year | Median reports per ward-week | False alarms, adjusted vs unadjusted | Difference, percentage points | 50% drops caught, adjusted | App alert: 50% drops caught |
+|---|---|---|---|---|---|
+| 2021 | 7 | 6.4% vs 6.0% | −1.4 to +2.3 | 33.4% | 18.4% |
+| 2022 | 8 | 4.9% vs 6.9% | −4.0 to −0.2 | 36.9% | 20.5% |
+| 2023 | 8 | 5.1% vs 5.9% | −2.2 to +0.6 | 38.9% | 21.3% |
+| 2024 | 13 | 5.4% vs 11.8% | −10.9 to −2.2 | 47.7% | 23.5% |
+| **2025** | 21 | 8.2% vs 12.3% | −9.5 to +1.5 | 52.0% | 38.2% |
+| 2025, three resident channels | 16 | 6.6% vs 10.5% | −9.5 to +3.0 | 42.1% | 32.6% |
+
+Ranges are 95% intervals. The unadjusted method catches more drops in some years, but it also raises more false alarms, so those figures are not a like-for-like comparison.
 
 Full tables and figures: `research_results/`.
 
 **Reading them.** The proposed model is better calibrated in both boroughs; its ranking gain is not consistent. Group thresholds did not improve
-fairness. At a 20% budget, about half of early alerts are real breaches and 30–34% of breaches are caught. All of this is for New York.
+fairness. At a 20% budget, about half of early alerts are real breaches and 30–34% of breaches are caught. For short daily lists the simple lookup is better in Brooklyn, so the model should
+not replace it there without local testing. The silent-ward method is far weaker in Bengaluru than in New York; results by ward size show that low volume is part of the reason.
 
 ## 5. Threats to validity
 
@@ -74,6 +98,7 @@ fairness. At a 20% budget, about half of early alerts are real breaches and 30�
 - **Few districts** (14 and 18), so poverty correlations are weak evidence. Area poverty is from 2014–2018 and says nothing about individuals.
 - **Bootstrap intervals** resample complaints as if independent. Complaints cluster in time and place, so real uncertainty is larger.
 - **One year**, so seasonal effects and the training period are mixed.
+- **E10 tests one week at a time.** A lasting drop gives several chances to raise an alert, and this was not measured. Intake channels also changed between years.
 - **E6 cutoffs** target 5% false alarms on training weeks; the later rate was about 7%.
 
 ## 6. Work that needs new data
@@ -85,7 +110,7 @@ fairness. At a 20% budget, about half of early alerts are real breaches and 30�
 | Text-based duplicates | Free-text complaints with duplicate labels | TF-IDF against sentence embeddings, including different wording and languages |
 | Officer assignment | Effort and schedule records | Replay, then a staged trial |
 | Value of explanations | Officers as participants, ethics approval | Decisions with and without explanations |
-| Indian setting | Ward boundaries and complaint history from a municipal partner | Repeat E1–E7 |
+| Indian setting beyond E10 | Complaint history **with closing dates**, and ward boundaries, from a municipal partner | Repeat E1–E5 and E7 |
 
 ## 7. Reproduce
 
@@ -94,6 +119,10 @@ pip install -r backend/requirements.txt -r requirements-ml.txt
 python -m ml.download_nyc311 --borough QUEENS --out data/nyc311_queens.csv.gz
 python -m ml.run_research --data data/nyc311_queens.csv.gz --out results/queens                      # E1–E8
 python -m ml.run_all --data data/nyc311_queens.csv.gz --out results/queens_original_protocol         # E9
+python -m ml.daily --features results/queens/features_<hash>.pkl --out results/queens                 # E11, after E1–E8
+python -m ml.bengaluru --download --data data/bengaluru.csv.gz                                        # E10, pinned version
+for y in 2021 2022 2023 2024 2025; do python -m ml.bengaluru --data data/bengaluru.csv.gz --year $y --out results/bengaluru; done
+python -m ml.bengaluru --data data/bengaluru.csv.gz --year 2025 --channels resident --report --out results/bengaluru
 python -m ml.run_research --synthetic --out results/synthetic                                         # pipeline check
 ```
 

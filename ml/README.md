@@ -38,6 +38,8 @@ Open `results/REPORT.md` for the tables and figures. Other slices:
 | `escalation.py` | Replay of predictive vs deadline-based escalation over thresholds |
 | `duplicates.py` | Experiment 2: rules vs learned models |
 | `run_all.py` | Runs everything; writes CSVs, figures and `REPORT.md` |
+| `daily.py` | Daily review list: model against a simple lookup (E11) |
+| `bengaluru.py` | Silent-ward method on 198 Bengaluru wards (E10) |
 | `synthetic.py` | Fake 311-style data for tests only; never report results from it |
 
 ## Definitions (state these in the paper)

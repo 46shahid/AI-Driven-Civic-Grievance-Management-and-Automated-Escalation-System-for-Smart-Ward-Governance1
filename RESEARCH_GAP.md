@@ -12,7 +12,7 @@ Reference numbers point to that document.
 
 | # | Feature | Already established | Potential gap | Status here |
 |---|---|---|---|---|
-| 1 | Silent-ward detection | Estimating under-reporting after the fact [1–4] | Ongoing alerts for a *change* in reporting, inside the complaint system | In the app; tested on real counts with artificial drops |
+| 1 | Silent-ward detection | Estimating under-reporting after the fact [1–4] | Ongoing alerts for a *change* in reporting, inside the complaint system | In the app; tested on real counts with artificial drops in New York and Bengaluru. Weak in small wards |
 | 2 | Early escalation before a breach | Service-time and case-outcome prediction [9, 10] | Leakage-controlled evaluation as an *alert budget* a team can handle | In the app; evaluated on real data |
 | 3 | Semantic and geographic duplicates | Bug-report methods [11, 12] | No public civic benchmark found | Learned location and type model evaluated; text embeddings not tested, as NYC 311 publishes no free text |
 | 4 | Fairness-aware prioritisation | Theory and policy studies [8, 13–18] | Fairness audit of breach *alerts* by area | Audited on real data; the tested correction did not help |
@@ -35,10 +35,14 @@ Reference numbers point to that document.
 
 - **RQ1: yes, moderately.** ROC-AUC 0.709 (Queens) and 0.724 (Brooklyn), against 0.636 and 0.638 for the lookup.
   The proposed model beats plain gradient boosting in Queens and trails it in Brooklyn, so no claim of a better model is justified.
+  **For short daily lists the answer depends on the borough.** When staff check 10 complaints a day, 66% of the proposed model's picks run late in Queens against
+  58% for the lookup, but 52% against 65% in Brooklyn. The model overtakes the lookup in Brooklyn only at 100 a day. Overall ROC-AUC hides this.
 - **RQ2: a gap exists, and the correction failed.** Recall differs by 6.0 and 6.5 points between groups. Equal-recall thresholds learned on
   the validation period did not reduce it on later data. The direction also differs: the highest-poverty group does not have the lowest recall in Brooklyn.
-- **RQ3: promising.** Adjusting for citywide change cut false alarms from about 22–25% to about 7%, at similar detection of 50% drops.
-  The drops were artificial.
+- **RQ3: yes in large New York districts, only partly in Bengaluru wards.** In New York, adjusting for citywide change cut false alarms from about 22–25% to
+  about 7%, at similar detection of 50% drops. In Bengaluru the same method caught 33–52% of 50% drops. The adjustment clearly lowered false alarms in 2022 and
+  2024, but not in 2021, 2023 or 2025. Low report volume explains part of this: wards expecting under 5 reports a week were almost never caught (4–11%), and those
+  expecting 20 or more were caught 64–78% of the time. The drops were artificial in both cities.
 - **RQ4: partly.** Counting distinct residents removes the gain from one person repeating a complaint. It does not stop someone with many accounts.
 - **RQ5: yes, but simple methods do nearly as well.** ROC-AUC 0.759 and 0.733 against 0.753 and 0.727 for a lookup.
 
@@ -46,6 +50,8 @@ Reference numbers point to that document.
 
 - "First" or "novel" for any single component.
 - That the app improves fairness. The evidence does not show it.
-- That a silent-ward alert proves under-reporting.
-- That New York results carry over to Indian wards.
+- That a silent-ward alert proves under-reporting, or that no alert means reporting is normal.
+- That the silent-ward method works at Indian ward scale without changes.
+- That the breach model beats a simple lookup for short review lists.
+- That New York results carry over to Indian wards. The one that could be tested did not carry over fully.
 - Any accuracy figure for image analysis, repair verification or officer assignment.

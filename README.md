@@ -31,10 +31,13 @@ under rules that prevent leakage, with results that include what did not work.
 | Can late complaints be predicted at submission? | Moderately. ROC-AUC 0.709 / 0.724, against 0.636 / 0.638 for a historical-rate lookup. |
 | Is the proposed model better than plain gradient boosting? | Not consistently (0.698 / 0.731). Its probabilities are better calibrated: error 0.040 / 0.016, against 0.073 / 0.070. |
 | Do early warnings serve all areas equally? | No. Recall differs by 6.0 / 6.5 points between poverty groups. Separate thresholds did **not** fix it. |
-| Can a drop in reporting be told apart from a citywide change? | Promising. False alarms fell from 24.5% / 21.7% to 7.5% / 7.1%. The drops were artificial. |
+| Does the model help when staff check only a few complaints a day? | In Queens, yes; in Brooklyn, **no**. At 10 a day, 66% / 52% of its picks ran late, against 58% / 65% for the lookup. |
+| Can a drop in reporting be told apart from a citywide change? | In New York, yes: false alarms fell from 24.5% / 21.7% to 7.5% / 7.1%. In Bengaluru, **only partly** (below). The drops were artificial. |
 | Can repeat reports be predicted at closure? | ROC-AUC 0.759 / 0.733, but a simple lookup is nearly as good (0.753 / 0.727). |
 
-These results are for New York and may not hold elsewhere.
+These results are for New York. The reporting-drop method was repeated, unchanged, on 198 Bengaluru wards for each year from 2021 to 2025. It caught 33–52%
+of weeks in which reports were halved, against about 99% in New York, and the citywide adjustment clearly lowered false alarms in two of the five years.
+Bengaluru wards receive far fewer reports: a median of 7–21 a week, against more than 200 per New York district.
 
 | Document | Content |
 |---|---|
@@ -64,7 +67,7 @@ How the automated parts work, and how far they go:
 | Risk of running late | Gradient boosting once there is enough history, otherwise the category's past rate | Working; the app model learns from the app's own data |
 | Risk explanation | Exact Shapley values | Shown only when the gradient-boosting model is active |
 | Escalation | Scheduler checks acknowledgement and resolution deadlines | Working |
-| Ward equity | Late rate, resolution time and drops in reporting by ward | Working; needs enough complaints per ward |
+| Ward equity | Late rate, resolution time and drops in reporting by ward | Working, but misses most drops in small wards: on Bengaluru data the alert caught 18–38% of halved weeks |
 | Evidence check | Image hash finds reused photos | Does **not** judge whether the repair was done |
 
 ## Architecture
@@ -184,6 +187,14 @@ python -m ml.run_research --data data/nyc311_queens.csv.gz --out results/queens
 Use `--borough BROOKLYN` for the second borough. `python -m ml.run_research --synthetic --out results/synthetic` checks that the pipeline
 runs; its numbers are not results.
 
+```bash
+python -m ml.daily --features results/queens/features_<hash>.pkl --out results/queens   # daily review list
+python -m ml.bengaluru --download --data data/bengaluru.csv.gz
+python -m ml.bengaluru --data data/bengaluru.csv.gz --year 2025 --report --out results/bengaluru
+```
+
+The Bengaluru data was compiled by V. Mathew ([source](https://github.com/Vonter/bbmp-citizen-grievances)) under the Open Database License 1.0.
+
 Method in short:
 
 - Data is split by time. Features use only what was known when the complaint was made, and a label is used only once its outcome could be observed.
@@ -197,7 +208,7 @@ Method in short:
 ## Testing
 
 ```bash
-pytest                              # 67 backend and ML tests, from the repository root
+pytest                              # 68 backend and ML tests, from the repository root
 cd frontend && npm run build        # type check and production build
 ```
 
@@ -206,7 +217,9 @@ automated accessibility rules (axe), plus a full complaint lifecycle. Automated 
 
 ## Limitations
 
-- The research data is from New York. No Indian ward data was available, and demo wards are illustrative.
+- Prediction, fairness and duplicate results are from New York only. The public Bengaluru data has no closing date, so only the reporting-drop method could be
+  tested on it. Demo wards are illustrative.
+- A ward with few reports can go quiet without an alert. No alert does not mean that reporting is normal.
 - There is no labelled photo set, so image classification and repair verification have not been evaluated.
 - Counting distinct residents stops one person inflating a complaint. It does not stop one person with many accounts.
 - A reporting drop is a prompt to check, not proof of under-reporting.
