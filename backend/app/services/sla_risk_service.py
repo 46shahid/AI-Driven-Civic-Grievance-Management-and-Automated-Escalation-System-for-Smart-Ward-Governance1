@@ -26,6 +26,7 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from math import factorial
 
 import numpy as np
 from sqlalchemy.orm import Session
@@ -64,6 +65,7 @@ class RiskModel:
     cat_counts: dict = field(default_factory=dict)
     gb: object | None = None
     vocab: dict = field(default_factory=dict)
+    background: np.ndarray | None = None  # reference complaints for explanations
 
     def summary(self) -> dict:
         return {
@@ -189,6 +191,7 @@ def train(db: Session) -> dict:
         if len(set(y[cut:])) == 2 and len(set(y[:cut])) == 2:
             m.holdout_auc = float(roc_auc_score(y[cut:], mk().fit(X[:cut], y[:cut]).predict_proba(X[cut:])[:, 1]))
         m.gb, m.vocab, m.method = mk().fit(X, y), vocab, "gradient-boosting"
+        m.background = X[np.random.default_rng(42).choice(len(X), min(30, len(X)), replace=False)]
 
     global _model
     with _lock:
@@ -217,6 +220,40 @@ def score(db: Session, c: Complaint) -> tuple[float, str, str]:
         note = f"'{f['category']}': {b} of {n} past complaints missed their target (smoothed)."
         return float(p), m.method, note
     return PRIOR_BREACH_RATE, "prior", "No history yet; using the prior breach rate."
+
+
+def shapley(predict, x: np.ndarray, background: np.ndarray) -> tuple[np.ndarray, float]:
+    """Exact interventional Shapley values (the quantity SHAP estimates) by enumerating all 2^d feature sets.
+
+    Returns (values, base), with base + values.sum() == predict(x).
+    """
+    d = len(x)
+    masks = (np.arange(2 ** d)[:, None] >> np.arange(d)) & 1 == 1
+    grid = np.where(masks[:, None, :], x, background[None])
+    v = predict(grid.reshape(-1, d)).reshape(len(masks), len(background)).mean(1)
+    size = masks.sum(1)
+    weight = np.array([factorial(s) * factorial(d - s - 1) / factorial(d) for s in range(d)])
+    phi = np.zeros(d)
+    for j in range(d):
+        without = np.flatnonzero(~masks[:, j])
+        phi[j] = (weight[size[without]] * (v[without | (1 << j)] - v[without])).sum()
+    return phi, float(v[0])
+
+
+def explain(db: Session, c: Complaint) -> dict:
+    """Why the model gives this complaint its risk, in probability points against an average past complaint."""
+    m = _model
+    risk, method, note = score(db, c)
+    out = {"risk": round(risk, 4), "method": method, "note": note, "baseline": None, "contributions": []}
+    if m.gb is None or m.background is None:
+        return out
+    f = features(db, c)
+    phi, base = shapley(lambda Z: m.gb.predict_proba(Z)[:, 1], _encode([f], m.vocab)[0], m.background)
+    cols = CAT_COLS + NUM_COLS
+    out["baseline"] = round(base, 4)
+    out["contributions"] = [{"feature": cols[i], "value": f[cols[i]], "effect": round(float(phi[i]), 4)}
+                            for i in np.argsort(-np.abs(phi))]
+    return out
 
 
 def apply_risk(db: Session, c: Complaint) -> float:

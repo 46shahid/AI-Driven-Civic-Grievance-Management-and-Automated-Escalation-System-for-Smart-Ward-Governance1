@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_roles
+from app.core.deps import can_view_complaint, get_current_user, require_roles, viewable_complaint
 from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
@@ -82,7 +82,7 @@ def manual_assign(complaint_id: int, payload: ManualAssignRequest | None = None,
 
 
 @router.get("/{complaint_id}/assignment", response_model=ApiResponse[AssignmentOut])
-def get_assignment(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_assignment(complaint_id: int, complaint: Complaint = Depends(viewable_complaint), db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     assignment = _latest_assignment(db, complaint_id)
     return ApiResponse(data=AssignmentOut.model_validate(assignment))
 
@@ -122,7 +122,7 @@ def acknowledge(complaint_id: int, payload: AcknowledgeRequest, db: Session = De
 
 
 @router.get("/{complaint_id}/acknowledgement")
-def get_acknowledgement(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_acknowledgement(complaint_id: int, complaint: Complaint = Depends(viewable_complaint), db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     assignment = _latest_assignment(db, complaint_id)
     return ApiResponse(data={
         "acknowledged": assignment.acknowledged_at is not None,
@@ -134,8 +134,25 @@ def get_acknowledgement(complaint_id: int, db: Session = Depends(get_db), curren
 
 @router.post("/{complaint_id}/reassign", response_model=ApiResponse[AssignmentOut])
 def reassign(complaint_id: int, payload: ReassignRequest, db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.DEPARTMENT_HEAD, UserRole.ADMIN))):
+    """Hand the complaint to another officer with fresh deadlines. Also the way out of an escalation."""
+    from app.services.escalation_service import close_open_escalations
     assignment = _latest_assignment(db, complaint_id)
+    complaint = assignment.complaint
+    if not can_view_complaint(complaint, current_user):
+        raise HTTPException(status_code=403, detail="Complaint belongs to another department")
+    if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED, ComplaintStatus.REJECTED):
+        raise HTTPException(status_code=400, detail="Complaint is already finished")
+    officer = db.query(User).filter(User.id == payload.new_officer_id, User.role == UserRole.OFFICER, User.is_active.is_(True)).first()
+    if not officer:
+        raise HTTPException(status_code=400, detail="Not an active officer")
+    if current_user.role == UserRole.DEPARTMENT_HEAD and officer.department_id != current_user.department_id:
+        raise HTTPException(status_code=403, detail="Officer belongs to another department")
     old_officer = assignment.assigned_to
+    complaint.status = ComplaintStatus.ASSIGNED
+    complaint.department_id = officer.department_id
+    priority_key = RESOLUTION_HOURS_BY_PRIORITY.get(complaint.priority.value if complaint.priority else "MEDIUM", "MEDIUM_RESOLUTION_HOURS")
+    assignment.resolution_deadline = datetime.utcnow() + timedelta(hours=get_setting_float(db, priority_key))
+    close_open_escalations(db, complaint_id)
     assignment.assigned_to = payload.new_officer_id
     assignment.assignment_status = AssignmentStatus.ASSIGNED
     assignment.acknowledged_at = None

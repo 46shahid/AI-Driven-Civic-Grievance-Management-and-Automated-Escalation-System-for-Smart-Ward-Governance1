@@ -7,10 +7,10 @@ BACKEND_DIR = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
 os.environ["USE_SQLITE"] = "true"
-os.environ["SQLITE_PATH"] = str(BACKEND_DIR / "test_civicai.db")
+db_path = BACKEND_DIR / f"test_civicai_{os.getpid()}.db"  # one per process, so test files can run side by side
+os.environ["SQLITE_PATH"] = str(db_path)
 os.environ["AI_MODE"] = "demo"
 
-db_path = BACKEND_DIR / "test_civicai.db"
 if db_path.exists():
     db_path.unlink()
 

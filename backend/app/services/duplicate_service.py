@@ -25,6 +25,7 @@ from app.models.complaint_duplicate import ComplaintDuplicate
 from app.services.settings_service import get_setting_float
 
 EARTH_RADIUS_METERS = 6371000
+NEARBY_FACTOR = 10  # complaints beyond 10 x the duplicate radius are not compared or stored
 
 
 def haversine_distance_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -60,7 +61,8 @@ def find_duplicates(db: Session, complaint: Complaint, lookback_days: int = 30) 
 
     since = datetime.utcnow() - timedelta(days=lookback_days)
     candidates = (
-        db.query(Complaint)
+        db.query(Complaint, ComplaintLocation)
+        .join(ComplaintLocation, ComplaintLocation.complaint_id == Complaint.id)
         .filter(
             Complaint.id != complaint.id,
             Complaint.created_at >= since,
@@ -72,16 +74,18 @@ def find_duplicates(db: Session, complaint: Complaint, lookback_days: int = 30) 
     my_location = db.query(ComplaintLocation).filter(ComplaintLocation.complaint_id == complaint.id).first()
     results: list[ComplaintDuplicate] = []
 
-    for other in candidates:
-        other_location = db.query(ComplaintLocation).filter(ComplaintLocation.complaint_id == other.id).first()
-        if not my_location or not other_location:
-            continue
+    if not my_location:
+        return results
+    db.query(ComplaintDuplicate).filter(ComplaintDuplicate.complaint_id == complaint.id).delete()  # a re-run replaces old results
 
-        sim = text_similarity(
-            f"{complaint.title} {complaint.description}", f"{other.title} {other.description}"
-        )
+    for other, other_location in candidates:
         distance = haversine_distance_meters(
             my_location.latitude, my_location.longitude, other_location.latitude, other_location.longitude
+        )
+        if distance > NEARBY_FACTOR * radius:
+            continue
+        sim = text_similarity(
+            f"{complaint.title} {complaint.description}", f"{other.title} {other.description}"
         )
         category_match = complaint.category == other.category
         duplicate_score = round((sim * 0.7 + (1 - min(distance / max(radius, 1), 1)) * 0.3) * 100, 2)
@@ -99,6 +103,5 @@ def find_duplicates(db: Session, complaint: Complaint, lookback_days: int = 30) 
         db.add(record)
         results.append(record)
 
-    if results:
-        db.commit()
+    db.commit()
     return results

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import require_roles, get_current_user
+from app.core.deps import can_view_complaint, require_roles, viewable_complaint
 from app.models.user import User, UserRole
 from app.models.complaint import Complaint, ComplaintStatus
 from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatus
@@ -23,8 +23,12 @@ def resolve_complaint(complaint_id: int, payload: ResolveComplaintRequest, db: S
     if not complaint:
         raise HTTPException(status_code=404, detail="Complaint not found")
 
+    if not can_view_complaint(complaint, current_user):
+        raise HTTPException(status_code=403, detail="Only the assigned officer can resolve this complaint")
     if complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED):
         raise HTTPException(status_code=400, detail="Complaint is already resolved")
+    from app.services.evidence_service import check_evidence
+    evidence_check, evidence_hash = check_evidence(db, complaint_id, payload.evidence_url)
     resolution = db.query(Resolution).filter(Resolution.complaint_id == complaint_id).first()
     if resolution:  # resolving again after the citizen reopened it: the latest resolution replaces the old one
         resolution.resolved_by, resolution.description = current_user.id, payload.description
@@ -33,23 +37,28 @@ def resolve_complaint(complaint_id: int, payload: ResolveComplaintRequest, db: S
         resolution = Resolution(complaint_id=complaint_id, resolved_by=current_user.id, description=payload.description, evidence_url=payload.evidence_url)
         db.add(resolution)
 
+    resolution.evidence_check, resolution.evidence_hash = evidence_check, evidence_hash
     complaint.status = ComplaintStatus.RESOLVED
     complaint.resolved_at = datetime.utcnow()
 
     assignment = db.query(ComplaintAssignment).filter(ComplaintAssignment.complaint_id == complaint_id).order_by(ComplaintAssignment.id.desc()).first()
     if assignment:
         assignment.assignment_status = AssignmentStatus.RESOLVED
+    from app.services.escalation_service import close_open_escalations
+    close_open_escalations(db, complaint_id)
     db.commit()
     db.refresh(resolution)
 
     log_event(db, complaint_id, "RESOLUTION_SUBMITTED", "Resolution evidence submitted by officer.", user_id=current_user.id, add_status_history=True)
+    if evidence_check in ("same_as_report", "reused_evidence"):
+        log_event(db, complaint_id, "EVIDENCE_FLAGGED", "The evidence photo closely matches " + ("the citizen's original photo." if evidence_check == "same_as_report" else "evidence used for another complaint."), user_id=current_user.id)
     log_event(db, complaint_id, "COMPLAINT_RESOLVED", "Complaint marked resolved.", user_id=current_user.id, add_status_history=True)
     notify(db, complaint.citizen_id, "RESOLUTION", "Complaint resolved", "Your complaint has been resolved. Please review the resolution evidence.", complaint_id=complaint_id)
     return ApiResponse(data=ResolutionOut.model_validate(resolution), message="Complaint resolved")
 
 
 @router.get("/{complaint_id}/resolution", response_model=ApiResponse[ResolutionOut])
-def get_resolution(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_resolution(complaint_id: int, db: Session = Depends(get_db), complaint: Complaint = Depends(viewable_complaint)):
     resolution = db.query(Resolution).filter(Resolution.complaint_id == complaint_id).first()
     if not resolution:
         raise HTTPException(status_code=404, detail="No resolution recorded yet")

@@ -1,8 +1,12 @@
 """Consistent API error response format (Requirement #41, #42)."""
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+logger = logging.getLogger("civicai")
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -22,7 +26,8 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception):
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"success": False, "message": "Internal server error", "error": str(exc)},
+            content={"success": False, "message": "Internal server error", "error": "Internal server error"},
         )

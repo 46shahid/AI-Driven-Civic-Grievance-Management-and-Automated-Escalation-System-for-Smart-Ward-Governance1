@@ -8,8 +8,8 @@ Periodically (SCHEDULER_INTERVAL_MINUTES) checks:
   2. Assignments past their resolution_deadline that are not RESOLVED
      -> auto-escalate to the Department Head with a new deadline.
 
-Duplicate escalation is prevented by checking for an existing OPEN
-escalation of the same reason before creating a new one.
+Duplicate escalation is prevented by an OPEN-escalation check (acknowledgement)
+and by the new deadline that every resolution escalation sets (resolution).
 """
 from __future__ import annotations
 
@@ -133,7 +133,9 @@ def check_resolution_deadlines(db: Session) -> int:
     overdue = (
         db.query(ComplaintAssignment)
         .filter(
-            ComplaintAssignment.assignment_status == AssignmentStatus.IN_PROGRESS,
+            ComplaintAssignment.assignment_status.in_(
+                [AssignmentStatus.ACKNOWLEDGED, AssignmentStatus.IN_PROGRESS, AssignmentStatus.ESCALATED]),
+            ComplaintAssignment.acknowledged_at.isnot(None),
             ComplaintAssignment.resolution_deadline.isnot(None),
             ComplaintAssignment.resolution_deadline < now,
         )
@@ -141,10 +143,9 @@ def check_resolution_deadlines(db: Session) -> int:
     )
     count = 0
     for assignment in overdue:
-        if _has_open_escalation(db, assignment.complaint_id, "resolution deadline"):
-            continue
+        # Each escalation sets a new deadline, so a passed deadline is always a new miss.
         complaint = db.query(Complaint).filter(Complaint.id == assignment.complaint_id).first()
-        if not complaint or complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED):
+        if not complaint or complaint.status in (ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED, ComplaintStatus.REJECTED):
             continue
 
         head = _department_head(db, complaint.department_id) if complaint.department_id else None
@@ -231,6 +232,12 @@ def start_scheduler(interval_minutes: float) -> BackgroundScheduler:
     _scheduler.start()
     logger.info(f"[scheduler] Started escalation scheduler, interval={interval_minutes} minute(s).")
     return _scheduler
+
+
+def set_interval(interval_minutes: float) -> None:
+    """Apply a new check interval to the running scheduler."""
+    if _scheduler and _scheduler.running:
+        _scheduler.reschedule_job("escalation_check", trigger="interval", minutes=interval_minutes)
 
 
 def stop_scheduler() -> None:

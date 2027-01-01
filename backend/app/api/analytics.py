@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import extract, func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -28,13 +28,10 @@ def complaints_analytics(db: Session = Depends(get_db), current_user: User = Dep
     q = _scope(db, current_user)
     by_category = dict(q.with_entities(Complaint.category, func.count(Complaint.id)).group_by(Complaint.category).all())
     six_months_ago = datetime.utcnow() - timedelta(days=180)
-    monthly = (
-        db.query(func.strftime("%Y-%m", Complaint.created_at), func.count(Complaint.id))
-        .filter(Complaint.created_at >= six_months_ago)
-        .group_by(func.strftime("%Y-%m", Complaint.created_at))
-        .all()
-    )
-    return ApiResponse(data={"byCategory": by_category, "monthlyTrend": dict(monthly)})
+    year, month = extract("year", Complaint.created_at), extract("month", Complaint.created_at)  # works on SQLite and PostgreSQL
+    monthly = {f"{int(y):04d}-{int(m):02d}": n for y, m, n in
+               q.filter(Complaint.created_at >= six_months_ago).with_entities(year, month, func.count(Complaint.id)).group_by(year, month).all()}
+    return ApiResponse(data={"byCategory": by_category, "monthlyTrend": monthly})
 
 
 @router.get("/departments")
@@ -105,3 +102,24 @@ def sla_risk_retrain(db: Session = Depends(get_db), current_user: User = Depends
     summary = train(db)
     rescored = rescore_open(db)
     return ApiResponse(data={"model": summary, "rescoredOpenComplaints": rescored}, message="Risk model retrained")
+
+
+# ---------------------------------------------------------------- equity and map
+@router.get("/equity")
+def equity(db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+    """Reporting drops and service outcomes by ward (a department head sees their department only)."""
+    from app.services.equity_service import ward_equity
+    dept = current_user.department_id if current_user.role == UserRole.DEPARTMENT_HEAD else None
+    return ApiResponse(data=ward_equity(db, department_id=dept))
+
+
+@router.get("/locations")
+def complaint_locations(limit: int = Query(1000, ge=1, le=5000), db: Session = Depends(get_db), current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.DEPARTMENT_HEAD))):
+    """Newest complaint positions for the map. No citizen details."""
+    from app.models.complaint_location import ComplaintLocation
+    rows = (_scope(db, current_user).join(ComplaintLocation, ComplaintLocation.complaint_id == Complaint.id)
+            .with_entities(Complaint.id, Complaint.title, Complaint.category, Complaint.priority, Complaint.status,
+                           ComplaintLocation.latitude, ComplaintLocation.longitude)
+            .order_by(Complaint.created_at.desc()).limit(limit).all())
+    return ApiResponse(data=[{"id": r.id, "title": r.title, "category": r.category, "priority": r.priority.value if r.priority else None,
+                              "status": r.status.value, "latitude": r.latitude, "longitude": r.longitude} for r in rows])

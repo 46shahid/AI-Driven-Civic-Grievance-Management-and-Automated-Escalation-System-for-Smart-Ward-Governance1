@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_roles
+from app.core.deps import require_roles, viewable_complaint
 from app.models.user import User, UserRole
 from app.models.escalation import Escalation, EscalationStatus
 from app.schemas.common import ApiResponse
@@ -25,7 +25,7 @@ def list_escalations(db: Session = Depends(get_db), current_user: User = Depends
 
 
 @router.get("/complaints/{complaint_id}/escalations")
-def get_complaint_escalations(complaint_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_complaint_escalations(complaint_id: int, db: Session = Depends(get_db), complaint=Depends(viewable_complaint)):
     items = db.query(Escalation).filter(Escalation.complaint_id == complaint_id).order_by(Escalation.escalated_at.asc()).all()
     return ApiResponse(data=[_serialize(e) for e in items])
 
@@ -35,6 +35,8 @@ def acknowledge_escalation(escalation_id: int, db: Session = Depends(get_db), cu
     escalation = db.query(Escalation).filter(Escalation.id == escalation_id).first()
     if not escalation:
         raise HTTPException(status_code=404, detail="Escalation not found")
+    if current_user.role == UserRole.DEPARTMENT_HEAD and escalation.to_user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="This escalation was sent to someone else")
     escalation.status = EscalationStatus.ACKNOWLEDGED
     db.commit()
     log_event(db, escalation.complaint_id, "ESCALATION_ACKNOWLEDGED", "Department Head acknowledged the escalation.", user_id=current_user.id, add_status_history=True)

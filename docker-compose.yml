@@ -31,10 +31,11 @@ services:
     environment:
       USE_SQLITE: "false"
       DATABASE_URL: postgresql+psycopg2://civicai:civicai@postgres:5432/civicai
-      JWT_SECRET: change_this_super_secret_key_in_production
+      JWT_SECRET: ${JWT_SECRET:-change_this_super_secret_key_in_production}
       AI_MODE: demo
       GEMINI_API_KEY: ""
       STORAGE_PROVIDER: local
+      LOCAL_UPLOAD_DIR: /app/uploads
       ACKNOWLEDGEMENT_DEADLINE_HOURS: 6
       CRITICAL_RESOLUTION_HOURS: 12
       HIGH_RESOLUTION_HOURS: 24
@@ -57,6 +58,7 @@ services:
       - backend
     environment:
       VITE_API_BASE_URL: http://localhost:8000
+      VITE_PROXY_TARGET: http://backend:8000
     ports:
       - "5173:5173"
 
