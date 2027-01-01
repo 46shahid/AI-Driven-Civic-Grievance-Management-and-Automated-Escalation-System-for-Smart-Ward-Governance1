@@ -1,0 +1,32 @@
+{
+  "synthetic_input": false,
+  "input": "nyc311_brooklyn.csv.gz",
+  "sha256": "e48a5a5800a5f6fff0aed188f99b360399e8d754338349738ef0653021e5322d",
+  "rows": 216164,
+  "seed": 42,
+  "cutoffs": {
+    "train_cutoff": "2025-08-01 17:34:47.400000",
+    "test_start": "2025-09-24 12:02:30.250000",
+    "observed_until": "2026-12-16 13:50:00"
+  },
+  "n_train": 119783,
+  "n_validation": 27847,
+  "n_test": 52047,
+  "shap_max_additivity_error": 2.531308496145357e-14,
+  "recall_gap_change": [
+    -0.0026144245302325286,
+    -0.008195175394232517,
+    0.0032351698190912228
+  ],
+  "poverty_reporting_spearman": [
+    -0.3353973168214654,
+    0.1736350611675423,
+    18
+  ],
+  "versions": {
+    "python": "3.12.16",
+    "sklearn": "1.5.2",
+    "pandas": "3.1.2",
+    "numpy": "2.1.3"
+  }
+}

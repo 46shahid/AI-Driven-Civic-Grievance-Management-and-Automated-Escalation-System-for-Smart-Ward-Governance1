@@ -19,7 +19,8 @@ CELL_LON = 0.0059
 
 def _ts(s: pd.Series) -> np.ndarray:
     """Datetimes as float hours since epoch (NaT -> NaN)."""
-    out = s.astype("int64").to_numpy().astype(float) / 3.6e12
+    # Fix the unit first: pandas 3 may store microseconds, pandas 2 nanoseconds
+    out = s.astype("datetime64[ns]").astype("int64").to_numpy().astype(float) / 3.6e12
     out[s.isna().to_numpy()] = np.nan
     return out
 
