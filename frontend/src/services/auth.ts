@@ -15,3 +15,19 @@ export async function fetchMe() {
   const res = await api.get("/api/auth/me");
   return res.data.data as User;
 }
+
+export async function authOptions() {
+  return (await api.get("/api/auth/options")).data.data as { resetByEmail: boolean };
+}
+export async function forgotPassword(email: string) {
+  return (await api.post("/api/auth/forgot-password", { email })).data.message as string;
+}
+export async function resetPassword(token: string, password: string) {
+  return (await api.post("/api/auth/reset-password", { token, password })).data.message as string;
+}
+export async function changePassword(current_password: string, new_password: string) {
+  return (await api.post("/api/auth/change-password", { current_password, new_password })).data.data as { access_token: string; user: User };
+}
+export async function signOutEverywhere() {
+  await api.post("/api/auth/sign-out-everywhere");
+}

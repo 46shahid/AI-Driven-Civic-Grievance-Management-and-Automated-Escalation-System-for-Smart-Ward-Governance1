@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from sqlalchemy import event
 
-from app.core.database import SessionLocal, engine
+from app.core.database import Base, SessionLocal, engine
 from app.core.security import create_access_token, hash_password
 from app.models import (Complaint, ComplaintAssignment, ComplaintDuplicate, ComplaintStatus, Department, Escalation,
                         EscalationStatus, User, UserRole, Ward)
@@ -45,11 +45,13 @@ def people():
     db = SessionLocal()  # other modules train the risk model on everything in the shared test database
     try:
         ids = [v for k, v in out.items() if k.endswith("_id")]
-        for c in db.query(Complaint).filter(Complaint.citizen_id.in_(ids)).all():
-            db.query(ComplaintDuplicate).filter(ComplaintDuplicate.similar_complaint_id == c.id).delete()
-            db.query(ComplaintDuplicate).filter(ComplaintDuplicate.complaint_id == c.id).delete()
-            db.delete(c)
-        db.query(User).filter(User.id.in_(ids)).delete()
+        complaints = [c for (c,) in db.query(Complaint.id).filter(Complaint.citizen_id.in_(ids))]
+        for table in reversed(Base.metadata.sorted_tables):
+            for column in table.columns:
+                if any(f.column is Complaint.__table__.c.id for f in column.foreign_keys):
+                    db.execute(table.delete().where(column.in_(complaints)))
+        db.query(Complaint).filter(Complaint.id.in_(complaints)).delete()
+        db.query(User).filter(User.id.in_(ids)).update({"is_active": False, "department_id": None})  # other records may still name them
         db.commit()
     finally:
         db.close()
@@ -155,7 +157,7 @@ def test_reused_evidence_is_flagged(client, people):
 def test_delete_works_with_foreign_keys_enforced(client, people):
     """PostgreSQL enforces foreign keys; SQLite does so only when asked."""
     first, second = _new(client, people), _new(client, people, "citizen2")
-    on = lambda con, _: con.execute("PRAGMA foreign_keys=ON")
+    on = lambda con, _: con.execute("PRAGMA foreign_keys=ON") if engine.dialect.name == "sqlite" else None
     engine.dispose(); event.listen(engine, "connect", on)
     try:
         assert client.delete(f"/api/complaints/{first}", headers=people["citizen"]).status_code == 200

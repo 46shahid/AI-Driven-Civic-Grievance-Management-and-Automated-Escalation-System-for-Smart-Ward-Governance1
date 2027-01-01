@@ -13,6 +13,8 @@ const page = (load: () => Promise<Record<string, unknown>>, name: string) =>
 
 const LoginPage = page(() => import("./pages/auth/LoginPage"), "LoginPage");
 const RegisterPage = page(() => import("./pages/auth/RegisterPage"), "RegisterPage");
+const ForgotPasswordPage = page(() => import("./pages/auth/ForgotPasswordPage"), "ForgotPasswordPage");
+const ResetPasswordPage = page(() => import("./pages/auth/ResetPasswordPage"), "ResetPasswordPage");
 const CitizenDashboard = page(() => import("./pages/citizen/CitizenDashboard"), "CitizenDashboard");
 const ComplaintsPage = page(() => import("./pages/ComplaintsPage"), "ComplaintsPage");
 const NewComplaintPage = page(() => import("./pages/citizen/NewComplaintPage"), "NewComplaintPage");
@@ -45,6 +47,8 @@ const App: React.FC = () => (
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
           <Route path="/notifications" element={<NotificationsPage />} />

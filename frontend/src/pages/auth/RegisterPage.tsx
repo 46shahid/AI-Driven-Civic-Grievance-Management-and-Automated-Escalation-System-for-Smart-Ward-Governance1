@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { apiErrorMessage } from "../../services/api";
 import { Field } from "../../components/ui";
+import { PASSWORD_HINT, PASSWORD_MIN } from "../../utils/password";
 import { AuthShell } from "./AuthShell";
 
 export const RegisterPage: React.FC = () => {
@@ -35,7 +36,7 @@ export const RegisterPage: React.FC = () => {
         {error && <p role="alert" className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3 text-sm text-bad">{error}</p>}
         <Field label="Full name"><input className="input" autoComplete="name" required minLength={2} value={form.name} onChange={set("name")} /></Field>
         <Field label="Email"><input className="input" type="email" autoComplete="email" required value={form.email} onChange={set("email")} /></Field>
-        <Field label="Password" hint="At least 6 characters"><input className="input" type="password" autoComplete="new-password" minLength={6} required value={form.password} onChange={set("password")} /></Field>
+        <Field label="Password" hint={PASSWORD_HINT}><input className="input" type="password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={form.password} onChange={set("password")} /></Field>
         <button className="btn-primary w-full" disabled={loading} type="submit">{loading ? "Creating account…" : "Create account"}</button>
       </form>
       <p className="mt-6 text-sm text-muted">Already registered? <Link to="/login" className="link">Sign in</Link></p>

@@ -89,6 +89,7 @@ How the automated parts work, and how far they go:
 
 ```text
 backend/app/     api, core, models, schemas, services, workers
+backend/migrations/  database versions
 backend/seed.py  demo data
 frontend/src/    components, context, hooks, layouts, pages, services, utils
 ml/              research pipeline
@@ -110,7 +111,7 @@ cd backend
 python -m venv venv
 source venv/bin/activate            # Windows: .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env                # Windows: Copy-Item .env.example .env
+cp .env.example .env                # Windows: Copy-Item .env.example .env. Then set JWT_SECRET in it (see Configuration)
 python seed.py                      # optional demo data
 uvicorn app.main:app --reload --port 8000
 ```
@@ -134,7 +135,17 @@ Demo accounts, all with the password `Demo@123`. Do not load them on a public se
 | Department head | roads.head@civicai.demo |
 | Administrator | admin@civicai.demo |
 
-`docker compose up --build` starts the same app with PostgreSQL. This configuration was reviewed but has not been run since the latest changes.
+**With Docker and PostgreSQL:**
+
+```bash
+echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+docker compose up --build
+```
+
+This runs the frontend's development server. For public use, serve a production build (`npm run build`) over HTTPS.
+
+**Database updates** run when the backend starts, including for databases made by earlier versions. Back up your data before updating. To run them by hand, use
+`alembic upgrade head` in `backend/`. After changing a model, create a migration with `alembic revision --autogenerate -m "what changed"`.
 
 ## Configuration
 
@@ -142,7 +153,12 @@ Set these in `backend/.env`. Never commit that file.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `JWT_SECRET` | Signs logins. **Set a long random value.** | placeholder |
+| `JWT_SECRET` | Signs logins. At least 32 characters: `openssl rand -hex 32`. Without it the app does not start on PostgreSQL. On SQLite it uses a temporary one, and everyone is signed out at each restart. | empty |
+| `ACCESS_TOKEN_EXPIRE_MINUTES`, `SESSION_MAX_HOURS` | Sign-out after inactivity, and in any case | `60`, `12` |
+| `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | Wrong passwords allowed per account and address | `5` in `15` minutes |
+| `LOGIN_MAX_FAILURES_PER_ADDRESS`, `REQUESTS_PER_HOUR_PER_ADDRESS` | Limits across accounts. Set to `0` if a proxy hides visitors' addresses. | `100`, `30` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for password reset links | off |
+| `APP_URL` | Address people open, used in reset links | `http://localhost:5173` |
 | `USE_SQLITE`, `SQLITE_PATH` | Use SQLite, and its file | `true`, `./civicai.db` |
 | `DATABASE_URL` | PostgreSQL address when `USE_SQLITE=false` | local server |
 | `AI_MODE` | `demo` or `live` | `demo` |
@@ -154,16 +170,19 @@ Set these in `backend/.env`. Never commit that file.
 Deadlines, duplicate limits, priority weights and the early-warning threshold start from `.env` or built-in values. An administrator
 can change them under **System settings**. In live mode, complaint text and photos are sent to Google.
 
+**Forgotten passwords.** With email set up, people request a link on the sign-in page. Without it, an administrator creates a one-time link on the **Users** page. If no
+administrator can sign in, run `python reset_password.py admin@example.org` in `backend/` on the server.
+
 For the frontend, `VITE_API_BASE_URL` sets the API address of a build, and `VITE_PROXY_TARGET` sets where the development server sends API calls.
 
 ## API
 
-Interactive documentation: `/docs`. Send `Authorization: Bearer <token>` with every call except register and login. Responses have the
+Interactive documentation: `/docs`. Send `Authorization: Bearer <token>` with every call except register, login and password reset. Responses have the
 form `{ "success", "message", "data" }`.
 
 | Area | Endpoints |
 |---|---|
-| Accounts | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` |
+| Accounts | `POST /api/auth/register`, `POST /api/auth/login`, `/refresh`, `/forgot-password`, `/reset-password`, `/change-password`, `/sign-out-everywhere`; `GET /api/auth/me`, `/options` |
 | Complaints | `GET, POST /api/complaints`; `GET, PUT, DELETE /api/complaints/{id}` |
 | Workflow, under `/api/complaints/{id}` | `POST /assign`, `/reassign`, `/acknowledge`, `/status`, `/resolve`, `/close`, `/reopen` |
 | Details, under `/api/complaints/{id}` | `GET /assignment`, `/assignable-officers`, `/duplicates`, `/priority`, `/risk-explanation`, `/escalations`, `/resolution` |
@@ -172,7 +191,7 @@ form `{ "success", "message", "data" }`.
 | Dashboards | `GET /api/dashboard/{citizen,officer,department,admin}` |
 | Analytics | `GET /api/analytics/{complaints,departments,status,priority,escalations,wards,locations,equity,sla-risk}`, `POST /api/analytics/sla-risk/retrain` |
 | Notifications | `GET /api/notifications`, `POST /api/notifications/{id}/read` |
-| Administration | `/api/admin/users`, `/api/admin/departments`, `/api/settings`, `GET /api/audit-logs` |
+| Administration | `/api/admin/users`, `POST /api/admin/users/{id}/reset-link`, `/api/admin/departments`, `/api/settings`, `GET /api/audit-logs` |
 
 ## Model training and experiments
 
@@ -212,9 +231,12 @@ Method in short:
 ## Testing
 
 ```bash
-pytest                              # 79 backend and ML tests, from the repository root
+pytest                              # 92 backend and ML tests, from the repository root
 cd frontend && npm run build        # type check and production build
 ```
+
+Set `TEST_DATABASE_URL` to an empty PostgreSQL database to run the backend tests there. GitHub runs both, the frontend build and a start of the Docker setup
+on every pull request (`.github/workflows/checks.yml`), and looks for known vulnerabilities every week.
 
 The interface was also checked in Chrome: every page for every role at 1440 pixels (light and dark), 768 (light) and 360 (dark), with
 automated accessibility rules (axe), plus a full complaint lifecycle. Automated rules do not replace testing with assistive technology users.
@@ -228,8 +250,9 @@ automated accessibility rules (axe), plus a full complaint lifecycle. Automated 
 - There is no labelled photo set, so image classification and repair verification have not been evaluated.
 - Counting distinct residents stops one person inflating a complaint. It does not stop one person with many accounts.
 - A reporting drop is a prompt to check, not proof of under-reporting.
-- PostgreSQL, Docker and live Gemini mode were not tested with the latest changes.
-- There is no login rate limit, password reset or database migration tool yet. These are needed before public use.
+- Live Gemini mode was not tested with the latest changes.
+- Before public use it still needs HTTPS, a production web server, backups and a privacy notice. Email addresses are not verified, and there is no two-step sign-in for staff.
+- Uploaded photos can be opened by anyone who has their link.
 - Maps load from OpenStreetMap, so they need an internet connection.
 
 ## Future scope
@@ -239,4 +262,4 @@ automated accessibility rules (axe), plus a full complaint lifecycle. Automated 
 - Complaint entry by voice and in Indian languages
 - A test of whether explanations improve officers' decisions
 - SMS and email notifications
-- Login rate limits, password reset and versioned database migrations
+- Email verification, and two-step sign-in for staff

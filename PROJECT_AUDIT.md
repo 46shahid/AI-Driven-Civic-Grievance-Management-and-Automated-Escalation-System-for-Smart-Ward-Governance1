@@ -40,8 +40,8 @@ one-to-many `complaint_images`, `complaint_analysis`, `complaint_assignments`, `
 
 | Finding | Status |
 |---|---|
-| Alembic is installed but has no migrations. Tables come from `create_all`, and new columns from a startup helper. | Open |
-| Frequently filtered columns (`complaints.status`, `citizen_id`, `department_id`, `ward_id`) have no index. | Open |
+| Alembic is installed but has no migrations. Tables come from `create_all`, and new columns from a startup helper. | Fixed: migrations run at startup and accept databases made by earlier versions |
+| Frequently filtered columns (`complaints.status`, `citizen_id`, `department_id`, `ward_id`) have no index. | Fixed |
 | Times are stored as UTC without a timezone. | Display fixed in the frontend; storage unchanged |
 | Deleting a complaint left rows pointing at it, which fails when foreign keys are enforced (**confirmed**). | Fixed |
 | Deleting a complaint left its photos in storage (**confirmed**). | Fixed |
@@ -75,7 +75,8 @@ close and reopen, notifications, audit log, role dashboards, analytics, ward sum
 | No landing page; ward analytics had no screen | Added |
 | No silent-ward detection, fairness view, risk explanation or evidence check | Added |
 | Admins could edit the AI mode and scheduler interval with no effect | Interval now applies; AI mode is read-only |
-| No password reset, login rate limit, email or SMS | Open |
+| No password reset or login rate limit | Added, with email or an administrator's link |
+| No email or SMS about complaints | Open |
 | No before-and-after repair verification model | Open; needs labelled image pairs |
 
 ## 7. Code quality and security
@@ -90,11 +91,14 @@ close and reopen, notifications, audit log, role dashboards, analytics, ward sum
 | High | After a resolution escalation the officer's page offered no way to finish the work | Fixed |
 | Medium | Escalations stayed open after the complaint was resolved (**confirmed**) | Fixed |
 | Medium | The analytics endpoint used an SQLite-only function | Fixed |
-| Medium | Docker saved uploads outside the mounted folder, and the frontend proxy pointed at its own container | Fixed in configuration; not run, Docker was unavailable |
+| Medium | Docker saved uploads outside the mounted folder, and the frontend proxy pointed at its own container | Fixed; GitHub builds and starts the Docker setup on every pull request |
 | Medium | Server errors returned internal exception text | Fixed |
 | Medium | Officers and heads could read the audit log of every department | Fixed |
-| Medium | The default JWT secret is public | Startup warning added; set your own |
-| Low | Access tokens are kept in `localStorage` and last 24 hours | Open |
+| Medium | The default JWT secret is public | Fixed: a public or short secret is never used, and PostgreSQL installations do not start with one |
+| High | `python-jose`, `python-multipart`, `starlette` and `pillow` had published vulnerabilities, including in code that reads uploads and logins | Updated; `python-jose` replaced by PyJWT. One Pillow entry (CVE-2026-137940) had no fix on 1 January 2027 |
+| Medium | Sessions lasted 24 hours and could not be ended; disabling and enabling an account revived them | Fixed: 1 hour idle, 12 hours at most, and ended by a password change |
+| Low | Access tokens are kept in `localStorage` | Open; shorter sessions limit the harm |
+| Low | Anyone with a photo's link can open it | Open |
 | Low | `results.zip`, `results_all.zip`, two `.patch` files and editor files in `.github/modernize/` are committed | Left in place for the owner to decide |
 
 ## 8. Performance
@@ -146,8 +150,8 @@ Use `research_results/` in any paper. `results_queens/`, `results.zip` and `resu
 | 2 | Fix the time-window bug; leakage-controlled pipeline; rerun on two boroughs | Done |
 | 3 | Ward equity, risk explanation, inflation-resistant recurrence, evidence reuse check | Done |
 | 4 | Interface redesign on a shared component set | Done |
-| 5 | Alembic migrations, indexes, paging, ward boundary polygons | Next |
-| 6 | Login rate limit, password reset, shorter-lived tokens | Next |
+| 5 | Alembic migrations, indexes, login limits, password reset, shorter sessions, automatic checks | Done |
+| 6 | Paging, ward boundary polygons, email or SMS about complaints | Next |
 | 7 | Silent-ward method tested on public Bengaluru data | Done; weak in small wards |
 | 8 | Silent-ward alert suited to small wards | Done; better, still misses many drops |
 | 9 | Indian complaint history with closing dates, labelled photos, pilot with a municipal partner | Research dependency |

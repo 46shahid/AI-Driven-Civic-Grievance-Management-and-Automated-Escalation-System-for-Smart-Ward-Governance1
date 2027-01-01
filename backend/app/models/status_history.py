@@ -9,7 +9,7 @@ class StatusHistory(Base):
     __tablename__ = "status_history"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"), nullable=False)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
     changed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

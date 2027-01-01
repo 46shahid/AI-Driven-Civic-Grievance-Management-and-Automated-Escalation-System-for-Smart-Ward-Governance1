@@ -10,6 +10,9 @@ export async function createUser(payload: { name: string; email: string; passwor
 export async function updateUser(id: number, payload: Partial<{ name: string; role: string; department_id: number | null; is_active: boolean }>) {
   return (await api.put(`/api/admin/users/${id}`, payload)).data.data as User;
 }
+export async function createResetLink(id: number) {
+  return (await api.post(`/api/admin/users/${id}/reset-link`)).data.data as { link: string; hours: number };
+}
 export async function listDepartments() {
   return (await api.get("/api/admin/departments")).data.data as Department[];
 }

@@ -13,8 +13,8 @@ Run with:  python seed.py
 import random
 from datetime import datetime, timedelta
 
-from app.core.database import Base, engine, SessionLocal
-import app.main  # noqa: F401  adds any new columns to an existing database before seeding
+from app.core.database import SessionLocal
+import app.main  # noqa: F401  creates or updates the tables before seeding
 from app.core.security import hash_password
 from app.models.user import User, UserRole
 from app.models.department import Department
@@ -114,7 +114,6 @@ def ensure_extra_officers() -> None:
 
 
 def run():
-    Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         ensure_default_settings(db)

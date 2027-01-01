@@ -18,8 +18,8 @@ class ComplaintAssignment(Base):
     __tablename__ = "complaint_assignments"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"), nullable=False)
-    assigned_to: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"), nullable=False, index=True)
+    assigned_to: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     assigned_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     assignment_status: Mapped[AssignmentStatus] = mapped_column(SAEnum(AssignmentStatus), default=AssignmentStatus.ASSIGNED)
     acknowledgement_deadline: Mapped[datetime] = mapped_column(DateTime, nullable=False)
