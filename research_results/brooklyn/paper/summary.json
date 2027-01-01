@@ -1,0 +1,36 @@
+{
+  "data": {
+    "rows": 216164,
+    "types": 62,
+    "agencies": {
+      "DSNY": 104439,
+      "DOT": 57517,
+      "DEP": 54208
+    },
+    "closed_share": 0.9906043559519624,
+    "median_resolution_hours": 43.07944444444445,
+    "duplicate_share": 0.04410540145445125
+  },
+  "train": 119783,
+  "validation": 27847,
+  "test": 52047,
+  "train_cutoff": "2025-08-01 17:34:47.400000",
+  "test_start": "2025-09-24 12:02:30.250000",
+  "observed_until": "2026-12-16 13:50:00",
+  "duplicates_all": {
+    "train": 119955,
+    "validation": 24196,
+    "test": 54041,
+    "train_rate": 0.04865991413446709,
+    "test_rate": 0.03689791084546918
+  },
+  "duplicates_dep": {
+    "train": 28858,
+    "validation": 6357,
+    "test": 14124,
+    "train_rate": 0.19831589160718,
+    "test_rate": 0.13947890116114414
+  },
+  "seed": 42,
+  "bootstrap": 1000
+}
