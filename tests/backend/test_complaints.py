@@ -39,3 +39,13 @@ def test_citizen_cannot_view_others_complaint(client):
     complaint_id = resp.json()["data"]["id"]
     resp2 = client.get(f"/api/complaints/{complaint_id}", headers={"Authorization": f"Bearer {token2}"})
     assert resp2.status_code == 403
+
+
+def test_long_values_fit_or_are_refused(client):
+    headers = {"Authorization": f"Bearer {register_and_login(client, 'long@test.com')}"}
+    body = {"title": "Broken bench", "description": "The bench in the park is broken", "category": "Other", "severity": "LOW", "safety_risk": False,
+            "location": {"latitude": 17.9, "longitude": 78.9, "address": "Lane " * 100}}
+    cid = client.post("/api/complaints", json=body, headers=headers).json()["data"]["id"]
+    assert len(client.get(f"/api/complaints/{cid}", headers=headers).json()["data"]["location"]["address"]) == 300
+    assert client.post("/api/complaints", json={**body, "category": "x" * 81}, headers=headers).status_code == 422
+    assert client.put(f"/api/complaints/{cid}", json={"title": "x" * 201}, headers=headers).status_code == 422

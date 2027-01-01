@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { apiErrorMessage } from "../../services/api";
 import { ROLE_HOME } from "../../utils/roleHome";
+import { takePage } from "../../utils/returnTo";
 import { Field } from "../../components/ui";
 import { AuthShell } from "./AuthShell";
 
@@ -27,7 +28,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true); setError("");
     try {
       const user = await login(email, password);
-      navigate(ROLE_HOME[user.role]);
+      navigate(takePage(user.id) ?? ROLE_HOME[user.role], { replace: true });
     } catch (err) {
       setError(apiErrorMessage(err));
     } finally {
@@ -38,7 +39,7 @@ export const LoginPage: React.FC = () => {
   return (
     <AuthShell title="Sign in" description="Follow your complaints or manage your department's work.">
       <form onSubmit={submit} className="space-y-5">
-        {ended && !error && <p role="status" className="rounded-xl border border-line bg-raised px-4 py-3 text-sm">Your session has ended. Sign in again to continue.</p>}
+        {ended && !error && <output className="block rounded-xl border border-line bg-raised px-4 py-3 text-sm">Your session has ended. Sign in again to continue.</output>}
         {error && <p role="alert" className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3 text-sm text-bad">{error}</p>}
         <Field label="Email"><input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><input className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>

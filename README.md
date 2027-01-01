@@ -160,8 +160,8 @@ Set these in `backend/.env`. Never commit that file.
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `SESSION_MAX_HOURS` | Sign-out after inactivity, and in any case | `60`, `12` |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | Wrong passwords allowed per account and address | `5` in `15` minutes |
 | `LOGIN_MAX_FAILURES_PER_ADDRESS`, `REQUESTS_PER_HOUR_PER_ADDRESS` | Limits across accounts. Set to `0` if a proxy hides visitors' addresses. | `100`, `30` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for password reset links. The server must support encryption (TLS). | off |
-| `APP_URL` | Address people open, used in reset links | `http://localhost:5173` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Email for password reset links and updates to residents. The server must support encryption (TLS). | off |
+| `APP_URL` | Address people open, used in the links in emails | `http://localhost:5173` |
 | `USE_SQLITE`, `SQLITE_PATH` | Use SQLite, and its file | `true`, `./civicai.db` |
 | `DATABASE_URL` | PostgreSQL address when `USE_SQLITE=false` | local server |
 | `AI_MODE` | `demo` or `live` | `demo` |
@@ -176,6 +176,11 @@ can change them under **System settings**. In live mode, complaint text and phot
 **Forgotten passwords.** With email set up, people request a link on the sign-in page. Without it, an administrator creates a one-time link on the **Users** page. If no
 administrator can sign in, run `python reset_password.py admin@example.org` in `backend/` on the server.
 
+**Updates by email.** With email set up, residents get an email when their complaint is received or gets an officer, is delayed, marked as fixed, sent back or not accepted.
+It goes only to an address its owner confirmed through a link. Each email has a link that stops them, and the profile page has a switch. Emails go out within about a minute; if the
+mail server is down, the app keeps trying for two days. Your email provider sees the resident's name and address, and the complaint's number and title.
+If `JWT_SECRET` changes, links in earlier emails stop working.
+
 For the frontend, `VITE_API_BASE_URL` sets the API address of a build, and `VITE_PROXY_TARGET` sets where the development server sends API calls.
 
 ## API
@@ -185,7 +190,7 @@ form `{ "success", "message", "data" }`.
 
 | Area | Endpoints |
 |---|---|
-| Accounts | `POST /api/auth/register`, `POST /api/auth/login`, `/refresh`, `/forgot-password`, `/reset-password`, `/change-password`, `/sign-out-everywhere`; `GET /api/auth/me`, `/options` |
+| Accounts | `POST /api/auth/register`, `POST /api/auth/login`, `/refresh`, `/forgot-password`, `/reset-password`, `/change-password`, `/sign-out-everywhere`, `/send-confirmation`, `/confirm-email`, `/stop-emails`; `PUT /api/auth/email-updates`; `GET /api/auth/me`, `/options` |
 | Complaints | `GET, POST /api/complaints`; `GET, PUT, DELETE /api/complaints/{id}`. The list takes `view`, `q`, `sort`, `skip` and `limit` (up to 100), and returns `items`, `total` and `counts`. |
 | Workflow, under `/api/complaints/{id}` | `POST /assign`, `/reassign`, `/acknowledge`, `/status`, `/resolve`, `/close`, `/reopen` |
 | Details, under `/api/complaints/{id}` | `GET /assignment`, `/assignable-officers`, `/duplicates`, `/priority`, `/risk-explanation`, `/escalations`, `/resolution` |
@@ -234,7 +239,7 @@ Method in short:
 ## Testing
 
 ```bash
-pytest                              # 147 backend and ML tests, from the repository root
+pytest                              # 165 backend and ML tests, from the repository root
 cd frontend && npm run build        # type check and production build
 ```
 
@@ -255,7 +260,7 @@ automated accessibility rules (axe), plus a full complaint lifecycle. Automated 
 - Counting distinct residents stops one person inflating a complaint. It does not stop one person with many accounts.
 - A reporting drop is a prompt to check, not proof of under-reporting.
 - Live Gemini mode was not tested with the latest changes.
-- Before public use it still needs HTTPS, a production web server, backups and a privacy notice. Email addresses are not verified, and there is no two-step sign-in for staff.
+- Before public use it still needs HTTPS, a production web server, backups and a privacy notice. There is no two-step sign-in for staff, and people can use the app without confirming their email address.
 - Uploaded photos can be opened by anyone who has their link.
 - Maps load from OpenStreetMap, so they need an internet connection.
 
@@ -265,5 +270,5 @@ automated accessibility rules (axe), plus a full complaint lifecycle. Automated 
 - A consented, labelled photo set to evaluate image analysis and before-and-after repair checks
 - Complaint entry by voice and in Indian languages
 - A test of whether explanations improve officers' decisions
-- SMS and email notifications
-- Email verification, and two-step sign-in for staff
+- SMS notifications, and emails to staff
+- Two-step sign-in for staff

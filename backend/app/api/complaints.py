@@ -21,11 +21,13 @@ from app.models.complaint_duplicate import ComplaintDuplicate
 from app.models.resolution import Resolution
 from app.models.escalation import Escalation
 from app.models.notification import Notification
+from app.models.queued_email import QueuedEmail
 from app.models.status_history import StatusHistory
 from app.models.audit_log import AuditLog
 from app.models.department import Department
 from app.schemas.complaint import ComplaintCreate, ComplaintOut, ComplaintPage, ComplaintUpdate, StatusUpdateRequest
 from app.schemas.common import ApiResponse
+from app.services import email_updates
 from app.services.complaint_list import SORTS, VIEWS, ComplaintSort, ComplaintView, count_views, search, visible_complaints
 from app.services.duplicate_service import find_duplicates
 from app.services.priority_service import calculate_priority
@@ -143,6 +145,7 @@ def create_complaint(
         log_event(db, complaint.id, "SLA_RISK_SKIPPED", f"Risk scoring skipped: {exc}")
 
     notify(db, current_user.id, "STATUS", "Complaint submitted", f"Your complaint #{complaint.id} was submitted and analyzed.", complaint_id=complaint.id)
+    email_updates.queue(db, complaint, "assigned" if assignment else "received")
 
     db.refresh(complaint)
     return ApiResponse(data=ComplaintOut.model_validate(complaint), message="Complaint created successfully")
@@ -221,7 +224,8 @@ def delete_complaint(complaint_id: int, db: Session = Depends(get_db), current_u
     urls |= {u for (u,) in db.query(Resolution.evidence_url).filter(Resolution.complaint_id == complaint_id) if u}
     # Rows that reference the complaint without an ORM cascade (PostgreSQL enforces these keys)
     db.query(ComplaintDuplicate).filter(or_(ComplaintDuplicate.complaint_id == complaint_id, ComplaintDuplicate.similar_complaint_id == complaint_id)).delete(synchronize_session=False)
-    db.query(Notification).filter(Notification.complaint_id == complaint_id).delete(synchronize_session=False)
+    for table in (Notification, QueuedEmail):
+        db.query(table).filter(table.complaint_id == complaint_id).delete(synchronize_session=False)
     db.delete(complaint)
     db.commit()
     for url in urls:  # the photos go too, unless another complaint still uses the same file
@@ -247,6 +251,8 @@ def change_status(complaint_id: int, payload: StatusUpdateRequest, db: Session =
 
     log_event(db, complaint.id, f"STATUS_CHANGED_{payload.status.value}", payload.description or f"Status changed to {payload.status.value}.", user_id=current_user.id, add_status_history=True)
     notify(db, complaint.citizen_id, "STATUS", "Complaint status updated", f"Your complaint #{complaint.id} status changed to {payload.status.value}.", complaint_id=complaint.id)
+    if payload.status == ComplaintStatus.REJECTED:
+        email_updates.queue(db, complaint, "rejected")
     db.refresh(complaint)
     return ApiResponse(data=ComplaintOut.model_validate(complaint), message="Status updated")
 

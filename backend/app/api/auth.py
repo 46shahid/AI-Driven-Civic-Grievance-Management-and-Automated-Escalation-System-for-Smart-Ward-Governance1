@@ -5,10 +5,10 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, oauth2_scheme
 from app.core.security import check_password, create_access_token, decode_access_token, hash_password
 from app.models.user import User, UserRole
-from app.schemas.auth import (ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, RegisterRequest, ResetPasswordRequest,
-                              TokenResponse, UserOut)
+from app.schemas.auth import (ChangePasswordRequest, EmailUpdatesRequest, ForgotPasswordRequest, LinkRequest, LoginRequest, RegisterRequest,
+                              ResetPasswordRequest, TokenResponse, UserOut)
 from app.schemas.common import ApiResponse
-from app.services import email_service, login_guard, password_service
+from app.services import email_service, email_updates, login_guard, password_service
 from app.services.audit_service import log_event
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -20,7 +20,7 @@ def _session(user: User, message: str, signed_in_at: int | None = None) -> ApiRe
 
 
 @router.post("/register", response_model=ApiResponse[TokenResponse])
-def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+def register(payload: RegisterRequest, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     login_guard.limit_by_address(db, "register", login_guard.client_address(request))
     if db.query(User).filter(User.email == payload.email).first():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
@@ -28,6 +28,8 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     db.add(user)
     db.commit()
     db.refresh(user)
+    if email_service.enabled():
+        background.add_task(email_updates.confirm_new_account, user.id)
     return _session(user, "Registration successful")
 
 
@@ -58,7 +60,7 @@ def me(current_user: User = Depends(get_current_user)):
 @router.get("/options")
 def options():
     """What the sign-in page can offer."""
-    return ApiResponse(data={"resetByEmail": email_service.enabled()})
+    return ApiResponse(data={"resetByEmail": email_service.enabled(), "emailUpdates": email_service.enabled()})
 
 
 @router.post("/forgot-password")
@@ -96,3 +98,41 @@ def sign_out_everywhere(db: Session = Depends(get_db), current_user: User = Depe
     current_user.token_version += 1
     db.commit()
     return ApiResponse(message="Signed out on every device")
+
+
+@router.post("/send-confirmation")
+def send_confirmation(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if not email_service.enabled():
+        raise HTTPException(status_code=400, detail="This installation does not send email.")
+    if current_user.email_confirmed:
+        raise HTTPException(status_code=400, detail="Your address is already confirmed")
+    if not login_guard.email_allowed(db, email_updates.CONFIRM, current_user.email):
+        raise HTTPException(status_code=429, detail="Three emails were sent in the last hour. Look in your spam folder, or try again later.")
+    try:
+        email_updates.send_confirmation(db, current_user)
+    except OSError:
+        raise HTTPException(status_code=502, detail="The email could not be sent. Try again later.")
+    return ApiResponse(message="Email sent. Open the link in it.")
+
+
+@router.post("/confirm-email")
+def confirm_email(payload: LinkRequest, db: Session = Depends(get_db)):
+    if not email_updates.confirm(db, payload.token):
+        raise HTTPException(status_code=400, detail="This link has expired or is not complete. Sign in and ask for a new one in your profile.")
+    return ApiResponse(message="Your address is confirmed. You will get updates about your complaints by email.")
+
+
+@router.post("/stop-emails")
+def stop_emails(payload: LinkRequest, db: Session = Depends(get_db)):
+    """Works without signing in, from the link in every update."""
+    if not email_updates.stop(db, payload.token):
+        raise HTTPException(status_code=400, detail="This link does not work. Sign in and turn off updates in your profile.")
+    return ApiResponse(message="You will get no more updates by email. You can turn them on again in your profile.")
+
+
+@router.put("/email-updates", response_model=ApiResponse[UserOut])
+def set_email_updates(payload: EmailUpdatesRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    current_user.email_updates = payload.enabled
+    db.commit()
+    db.refresh(current_user)
+    return ApiResponse(data=UserOut.model_validate(current_user), message="Updates by email are " + ("on" if payload.enabled else "off"))

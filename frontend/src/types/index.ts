@@ -7,6 +7,8 @@ export interface User {
   role: UserRole;
   department_id: number | null;
   is_active: boolean;
+  email_confirmed: boolean;
+  email_updates: boolean;
 }
 
 export type ComplaintStatus =

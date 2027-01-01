@@ -7,6 +7,7 @@ import { useToast } from "../context/ToastContext";
 import { apiErrorMessage } from "../services/api";
 import { signOutEverywhere } from "../services/auth";
 import { PASSWORD_HINT, PASSWORD_MIN } from "../utils/password";
+import { EmailUpdates } from "../components/EmailUpdates";
 import { Card, ConfirmDialog, Field, PageHeader } from "../components/ui";
 
 const THEMES: [ThemeChoice, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "Match device"]];
@@ -79,6 +80,7 @@ export const ProfilePage: React.FC = () => {
             </div>
           </fieldset>
         </Card>
+        {user.role === "CITIZEN" && <EmailUpdates />}
         <SecurityCards />
       </div>
     </div>

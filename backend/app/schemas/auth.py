@@ -33,6 +33,14 @@ class ResetPasswordRequest(BaseModel):
     password: NewPassword
 
 
+class LinkRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=1000)
+
+
+class EmailUpdatesRequest(BaseModel):
+    enabled: bool
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: NewPassword
@@ -45,6 +53,8 @@ class UserOut(BaseModel):
     role: UserRole
     department_id: int | None = None
     is_active: bool
+    email_confirmed: bool = False
+    email_updates: bool = True
 
     class Config:
         from_attributes = True

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { apiErrorMessage } from "../../services/api";
+import { authOptions } from "../../services/auth";
 import { Field } from "../../components/ui";
 import { PASSWORD_HINT, PASSWORD_MIN } from "../../utils/password";
 import { AuthShell } from "./AuthShell";
@@ -21,7 +22,8 @@ export const RegisterPage: React.FC = () => {
     setLoading(true); setError("");
     try {
       await register(form.name, form.email, form.password);
-      showToast("Account created", "success");
+      const { emailUpdates } = await authOptions().catch(() => ({ emailUpdates: false }));
+      showToast(emailUpdates ? "Account created. We sent you a link to confirm your email address." : "Account created", "success");
       navigate("/dashboard");
     } catch (err) {
       setError(apiErrorMessage(err));

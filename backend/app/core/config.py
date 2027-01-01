@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     REQUESTS_PER_HOUR_PER_ADDRESS: int = 30    # registrations, and reset requests; 0 = off
     RESET_LINK_MINUTES: int = 30
 
-    # Email, for password reset links. Without it, an administrator creates the link.
+    # Email, for password reset links and updates to residents. Without it, an administrator creates reset links.
     APP_URL: str = "http://localhost:5173"  # where people open the app
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

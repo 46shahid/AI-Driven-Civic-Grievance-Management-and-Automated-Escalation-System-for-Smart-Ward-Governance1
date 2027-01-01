@@ -5,6 +5,7 @@ import { useToast } from "../../context/ToastContext";
 import { apiErrorMessage } from "../../services/api";
 import { analyzeImage, createComplaint, generateComplaintText, uploadImage } from "../../services/complaints";
 import { Card, Field, PageHeader } from "../../components/ui";
+import { EmailUpdates } from "../../components/EmailUpdates";
 import { PriorityBadge, StatusBadge } from "../../components/StatusBadge";
 import type { Complaint } from "../../types";
 import { CATEGORIES, humanize } from "../../utils/format";
@@ -87,6 +88,7 @@ export const NewComplaintPage: React.FC = () => {
           <div className="mt-4 flex gap-2"><PriorityBadge priority={submitted.priority} /><StatusBadge status={submitted.status} /></div>
           <div className="mt-8 flex flex-wrap justify-center gap-3"><Link className="btn-primary" to={`/complaints/${submitted.id}`}>Track this complaint</Link><Link className="btn-secondary" to="/complaints">My complaints</Link></div>
         </div>
+        <div className="mt-6"><EmailUpdates onlyIfUnconfirmed /></div>
       </div>
     );
   }

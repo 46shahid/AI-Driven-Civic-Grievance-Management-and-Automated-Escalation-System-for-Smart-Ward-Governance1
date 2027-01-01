@@ -134,6 +134,7 @@ def assign_to_officer(db: Session, complaint: Complaint, officer: User) -> Compl
 
 def assign_waiting(db: Session, department_id: int | None = None) -> int:
     """Give complaints that are waiting for an officer to the least-loaded officer of their department."""
+    from app.services import email_updates
     from app.services.audit_service import log_event
     from app.services.notification_service import notify
     q = db.query(Complaint).filter(Complaint.status.in_(WAITING_STATES), Complaint.department_id.isnot(None))
@@ -149,5 +150,6 @@ def assign_waiting(db: Session, department_id: int | None = None) -> int:
         assign_to_officer(db, c, officer)
         log_event(db, c.id, "DEPARTMENT_ASSIGNED", f"Waiting complaint assigned automatically to {officer.name} once an officer was available.", add_status_history=True)
         notify(db, officer.id, "ASSIGNMENT", "New complaint assigned to you", f"Complaint #{c.id} ({c.title}) has been assigned to you.", complaint_id=c.id)
+        email_updates.queue(db, c, "assigned")
         n += 1
     return n

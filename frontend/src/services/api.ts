@@ -1,4 +1,5 @@
 import axios from "axios";
+import { rememberPage } from "../utils/returnTo";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
@@ -42,11 +43,13 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       const hadSession = localStorage.getItem("civicai_token") !== null;
+      const user = JSON.parse(localStorage.getItem("civicai_user") || "null") as { id: number } | null;
       localStorage.removeItem("civicai_token");
       localStorage.removeItem("civicai_user");
       // Several requests can fail together: only the first one redirects.
       if (!leaving && !window.location.pathname.startsWith("/login")) {
         leaving = true;
+        if (user) rememberPage(window.location.pathname + window.location.search, user.id);
         window.location.href = hadSession ? "/login?ended=1" : "/login";
       }
     }

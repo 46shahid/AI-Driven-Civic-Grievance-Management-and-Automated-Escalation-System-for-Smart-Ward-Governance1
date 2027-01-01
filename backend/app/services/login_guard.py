@@ -96,6 +96,6 @@ def limit_by_address(db: Session, kind: str, address: str) -> None:
             _refuse(wait)
 
 
-def reset_email_allowed(db: Session, email: str) -> bool:
-    """At most 3 reset emails an hour to one person. Never reported to the caller, who may not be that person."""
-    return not _take(db, [(_key("reset", email), 3)], timedelta(hours=1))[1]
+def email_allowed(db: Session, kind: str, email: str) -> bool:
+    """At most 3 emails of one kind an hour to one address. Do not tell a caller who may not be that person."""
+    return not _take(db, [(_key(kind, email), 3)], timedelta(hours=1))[1]

@@ -15,6 +15,7 @@ from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatu
 from app.schemas.assignment import AssignmentOut, AcknowledgeRequest, ReassignRequest, ManualAssignRequest
 from app.schemas.common import ApiResponse
 from app.services.assignment_service import assign_complaint, assign_to_officer, has_active_assignment, open_load, _pick_officer
+from app.services import email_updates
 from app.services.audit_service import log_event
 from app.services.notification_service import notify
 from app.services.settings_service import get_setting_float
@@ -79,6 +80,7 @@ def manual_assign(complaint_id: int, payload: ManualAssignRequest | None = None,
     assignment = assign_to_officer(db, complaint, officer)
     log_event(db, complaint.id, "DEPARTMENT_ASSIGNED", f"Manually assigned to {officer.name} by {current_user.name}.", user_id=current_user.id, add_status_history=True)
     notify(db, officer.id, "ASSIGNMENT", "Complaint assigned to you", f"Complaint #{complaint.id} ({complaint.title}) has been assigned to you.", complaint_id=complaint.id)
+    email_updates.queue(db, complaint, "assigned")
     return ApiResponse(data=AssignmentOut.model_validate(assignment), message=f"Assigned to {officer.name}")
 
 

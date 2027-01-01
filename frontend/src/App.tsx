@@ -15,6 +15,7 @@ const LoginPage = page(() => import("./pages/auth/LoginPage"), "LoginPage");
 const RegisterPage = page(() => import("./pages/auth/RegisterPage"), "RegisterPage");
 const ForgotPasswordPage = page(() => import("./pages/auth/ForgotPasswordPage"), "ForgotPasswordPage");
 const ResetPasswordPage = page(() => import("./pages/auth/ResetPasswordPage"), "ResetPasswordPage");
+const EmailLinkPage = page(() => import("./pages/auth/EmailLinkPage"), "EmailLinkPage");
 const CitizenDashboard = page(() => import("./pages/citizen/CitizenDashboard"), "CitizenDashboard");
 const ComplaintsPage = page(() => import("./pages/ComplaintsPage"), "ComplaintsPage");
 const NewComplaintPage = page(() => import("./pages/citizen/NewComplaintPage"), "NewComplaintPage");
@@ -49,6 +50,8 @@ const App: React.FC = () => (
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/confirm-email" element={<EmailLinkPage kind="confirm" />} />
+        <Route path="/stop-emails" element={<EmailLinkPage kind="stop" />} />
 
         <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
           <Route path="/notifications" element={<NotificationsPage />} />

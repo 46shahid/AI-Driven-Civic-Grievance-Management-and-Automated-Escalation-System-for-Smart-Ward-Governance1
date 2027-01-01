@@ -12,6 +12,7 @@ from app.models.complaint_assignment import ComplaintAssignment, AssignmentStatu
 from app.models.resolution import Resolution
 from app.schemas.resolution import ResolveComplaintRequest, ResolutionOut, ReopenComplaintRequest
 from app.schemas.common import ApiResponse
+from app.services import email_updates
 from app.services.audit_service import log_event
 from app.services.notification_service import notify
 
@@ -55,6 +56,7 @@ def resolve_complaint(complaint_id: int, payload: ResolveComplaintRequest, db: S
         log_event(db, complaint_id, "EVIDENCE_FLAGGED", "The evidence photo closely matches " + ("the citizen's original photo." if evidence_check == "same_as_report" else "evidence used for another complaint."), user_id=current_user.id)
     log_event(db, complaint_id, "COMPLAINT_RESOLVED", "Complaint marked resolved.", user_id=current_user.id, add_status_history=True)
     notify(db, complaint.citizen_id, "RESOLUTION", "Complaint resolved", "Your complaint has been resolved. Please review the resolution evidence.", complaint_id=complaint_id)
+    email_updates.queue(db, complaint, "resolved")
     return ApiResponse(data=ResolutionOut.model_validate(resolution), message="Complaint resolved")
 
 
@@ -117,4 +119,5 @@ def reopen_complaint(complaint_id: int, payload: ReopenComplaintRequest, db: Ses
     if head:
         notify(db, head.id, "REOPENED", "Complaint reopened by citizen",
                f"Complaint #{complaint_id} was reported as not fixed and sent back to the officer.", complaint_id=complaint_id)
+    email_updates.queue(db, complaint, "reopened")
     return ApiResponse(message="Complaint reopened and sent back to the officer")

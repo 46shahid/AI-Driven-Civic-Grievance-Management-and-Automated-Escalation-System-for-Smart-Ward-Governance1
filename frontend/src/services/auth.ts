@@ -17,7 +17,7 @@ export async function fetchMe() {
 }
 
 export async function authOptions() {
-  return (await api.get("/api/auth/options")).data.data as { resetByEmail: boolean };
+  return (await api.get("/api/auth/options")).data.data as { resetByEmail: boolean; emailUpdates: boolean };
 }
 export async function forgotPassword(email: string) {
   return (await api.post("/api/auth/forgot-password", { email })).data.message as string;
@@ -30,4 +30,17 @@ export async function changePassword(current_password: string, new_password: str
 }
 export async function signOutEverywhere() {
   await api.post("/api/auth/sign-out-everywhere");
+}
+export async function sendConfirmation() {
+  return (await api.post("/api/auth/send-confirmation")).data.message as string;
+}
+export async function setEmailUpdates(enabled: boolean) {
+  return (await api.put("/api/auth/email-updates", { enabled })).data as { data: User; message: string };
+}
+/** The links in emails. */
+export async function confirmEmail(token: string) {
+  return (await api.post("/api/auth/confirm-email", { token })).data.message as string;
+}
+export async function stopEmails(token: string) {
+  return (await api.post("/api/auth/stop-emails", { token })).data.message as string;
 }

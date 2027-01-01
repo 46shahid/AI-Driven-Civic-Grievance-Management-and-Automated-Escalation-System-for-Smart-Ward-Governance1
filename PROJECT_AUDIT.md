@@ -76,7 +76,7 @@ close and reopen, notifications, audit log, role dashboards, analytics, ward sum
 | No silent-ward detection, fairness view, risk explanation or evidence check | Added |
 | Admins could edit the AI mode and scheduler interval with no effect | Interval now applies; AI mode is read-only |
 | No password reset or login rate limit | Added, with email or an administrator's link |
-| No email or SMS about complaints | Open |
+| No email or SMS about complaints | Email to residents added, to confirmed addresses only; SMS open |
 | No before-and-after repair verification model | Open; needs labelled image pairs |
 
 ## 7. Code quality and security
@@ -98,6 +98,7 @@ close and reopen, notifications, audit log, role dashboards, analytics, ward sum
 | High | `python-jose`, `python-multipart`, `starlette` and `pillow` had published vulnerabilities, including in code that reads uploads and logins | Updated; `python-jose` replaced by PyJWT. One Pillow entry (CVE-2026-137940) had no fix on 1 January 2027 |
 | Medium | Sessions lasted 24 hours and could not be ended; disabling and enabling an account revived them | Fixed: 1 hour idle, 12 hours at most, and ended by a password change |
 | Medium | A department head without a department was shown every complaint that had no department | Fixed |
+| High | On PostgreSQL, escalating a complaint nobody acknowledged failed halfway: it was marked as escalated, but neither the department head nor the resident was told. SQLite was not affected | Fixed, with a test on both databases |
 | Medium | The Docker database used a public default password | Fixed: you set your own, and it does not start without one |
 | Low | Access tokens are kept in `localStorage` | Open; shorter sessions limit the harm |
 | Low | Anyone with a photo's link can open it | Open |
@@ -154,7 +155,8 @@ Use `research_results/` in any paper. `results_queens/`, `results.zip` and `resu
 | 4 | Interface redesign on a shared component set | Done |
 | 5 | Alembic migrations, indexes, login limits, password reset, shorter sessions, automatic checks | Done |
 | 6 | Paging and search | Done |
-| 7 | Ward boundary polygons, email or SMS about complaints | Next |
+| 7 | Email updates to residents | Done |
 | 8 | Silent-ward method tested on public Bengaluru data | Done; weak in small wards |
 | 9 | Silent-ward alert suited to small wards | Done; better, still misses many drops |
 | 10 | Indian complaint history with closing dates, labelled photos, pilot with a municipal partner | Research dependency |
+| 11 | Ward boundary polygons, SMS | Next |

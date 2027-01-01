@@ -199,12 +199,12 @@ def test_expired_links_and_disabled_accounts_are_refused(client):
 
 def test_reset_email(client, monkeypatch):
     email = _account(client, "mail"); ask = lambda e: client.post("/api/auth/forgot-password", json={"email": e})
-    assert client.get("/api/auth/options").json()["data"] == {"resetByEmail": False}
+    assert client.get("/api/auth/options").json()["data"] == {"resetByEmail": False, "emailUpdates": False}
     assert ask(email).status_code == 400                              # says so instead of pretending to send
     sent = []
     monkeypatch.setattr(email_service.settings, "SMTP_HOST", "mail.test"); monkeypatch.setattr(email_service.settings, "SMTP_FROM", "no-reply@secure-test.com")
     monkeypatch.setattr(email_service, "send", lambda to, subject, body: sent.append((to, body)))
-    assert client.get("/api/auth/options").json()["data"] == {"resetByEmail": True}
+    assert client.get("/api/auth/options").json()["data"] == {"resetByEmail": True, "emailUpdates": True}
     known, unknown = ask(email), ask("nobody@secure-test.com")
     assert known.status_code == unknown.status_code == 200 and known.json() == unknown.json()
     assert [to for to, _ in sent] == [email]

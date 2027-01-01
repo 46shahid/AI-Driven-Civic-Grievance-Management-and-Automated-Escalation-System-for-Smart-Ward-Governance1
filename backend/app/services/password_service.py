@@ -56,6 +56,8 @@ def use_link(db: Session, token: str, password: str, address: str) -> bool:
     if claimed.rowcount != 1:
         db.rollback()
         return False
+    if link.created_by is None:  # it came by email, so the address is theirs
+        user.email_confirmed_at = user.email_confirmed_at or now
     set_password(db, user, password)
     login_guard.clear_email(db, user.email, address)
     log_event(db, None, "PASSWORD_RESET", "Password changed with a reset link", user_id=user.id)
@@ -68,10 +70,10 @@ def email_link(email: str) -> None:
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.email == email).first()
-        if user is None or not user.is_active or not login_guard.reset_email_allowed(db, email):
+        if user is None or not user.is_active or not login_guard.email_allowed(db, "reset", email):
             return
         link = create_link(db, user, settings.RESET_LINK_MINUTES)
-        email_service.send(user.email, "Reset your CivicAI password", f"""Hello {user.name},
+        email_service.send(user.email, "Reset your CivicAI password", f"""Hello,
 
 Use this link to choose a new password. It works once, for {settings.RESET_LINK_MINUTES} minutes:
 
